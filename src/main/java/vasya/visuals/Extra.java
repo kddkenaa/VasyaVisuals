@@ -61,11 +61,12 @@ public final class Extra {
     }
 
     private static void preset(String name, int r, int g, int b) {
-        S.Opt o = S.button(name, () -> { S.set("sky.mode", 2); S.set("sky.r", r); S.set("sky.g", g); S.set("sky.b", b); Config.save(); });
+        S.Opt o = S.button(name, () -> { S.set("sky.style", 0); S.set("sky.mode", 2); S.set("sky.r", r); S.set("sky.g", g); S.set("sky.b", b); Config.save(); });
         o.half = true;
     }
 
     static int horizon() {
+        if (S.i("sky.style") > 0) return Sky.horizon();
         int c = World.skyColor();
         float k = S.f("sky.haze");
         int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
@@ -219,6 +220,10 @@ public final class Extra {
 
     static void hud(GuiGraphicsExtractor g) {
         Config.enabled[Config.FOG] = false;
+        // название неба при переключении
+        if (Sky.active() && System.currentTimeMillis() - Sky.switched < 2000) {
+            g.centeredText(Minecraft.getInstance().font, "Sky  " + Sky.name(), g.guiWidth() / 2, 24, 0xFFFFFFFF);
+        }
         boolean preview = previewing(Config.KILL);
         long age = System.currentTimeMillis() - screenKill;
         if (preview && age > 1500) { screenKill = System.currentTimeMillis(); age = 0; }
@@ -253,11 +258,57 @@ public final class Extra {
     }
 
     static void overlay(MenuScreen screen, GuiGraphicsExtractor g) {
-        if (previewing(Config.HITMARKER)) {
-            float t = System.currentTimeMillis() % 1200 / 1200f;
-            marker(g, Math.min(1, t * 2), t < 0.8f ? 1 : Math.max(0.25f, (1 - t) * 5));
+        if (previewing(Config.CHUNKS)) chunkDemo(g);
+        boolean mark = previewing(Config.HITMARKER);
+        if (!mark && !previewing(Config.CROSSHAIR)) return;
+        int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
+        // сколько места занимает фигура, чтобы подобрать увеличение
+        float reach = mark ? S.f("mark.gap") + S.f("mark.size") * 2 + 4 : S.f("ch.gap") + S.f("ch.size") + 7;
+        float zoom = Math.min(5, 44 / reach);
+        Draw.round(g, cx - 52, cy - 52, 104, 104, 0xE6181824);
+        g.centeredText(Minecraft.getInstance().font, "Превью", cx, cy - 64, 0xFFFFFFFF);
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        g.pose().scale(zoom, zoom);
+        g.pose().translate(-g.guiWidth() / 2f, -g.guiHeight() / 2f);
+        if (mark) {
+            // удар повторяется по кругу, с настоящей длительностью
+            float time = S.f("mark.time");
+            float t = System.currentTimeMillis() % (long) (time + 500) / time;
+            if (t < 1) marker(g, t, 1 - t);
+            crosshair(g);
+        } else {
+            crosshair(g);
         }
-        if (previewing(Config.CROSSHAIR)) crosshair(g);
+        g.pose().popMatrix();
+    }
+
+    /** Схема выбранной анимации чанков, вид сбоку (для мостика и вихря условно). */
+    private static void chunkDemo(GuiGraphicsExtractor g) {
+        int mode = S.i("chunk.mode"), cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
+        float time = S.f("chunk.time"), high = S.f("chunk.height") / 2;
+        float now = System.currentTimeMillis() % (long) (time * 2 + 900);
+        Draw.round(g, cx - 66, cy - 62, 132, 112, 0xE6181824);
+        g.centeredText(Minecraft.getInstance().font, ChunkAnim.MODES[mode], cx, cy - 57, 0xFFFFFFFF);
+        g.enableScissor(cx - 64, cy - 46, cx + 64, cy + 48);
+        for (int i = 0; i < 7; i++) {
+            float start = i * time / 12 + (mode == 6 ? i % 3 * time / 6 : 0);
+            float t = Math.clamp((now - start) / time, 0f, 1f), left = (1 - t) * (1 - t) * (1 - t);
+            float dx = 0, dy = left * high, size = 16;
+            if (mode == 1) dy = -dy;
+            if (mode == 2) { dx = (i < 3 ? 1 : -1) * left * 20; dy = left * high * 0.5f; }
+            if (mode == 3) { float b = t - 1; dy = -(2.70158f * b * b * b + 1.70158f * b * b) * high * 0.5f; }
+            if (mode == 5) { size = 16 * (1 - left); dy = 0; }
+            if (t <= 0 && mode == 5) continue;
+            g.pose().pushMatrix();
+            g.pose().translate(cx - 54 + i * 18 + dx, cy + 20 + dy);
+            if (mode == 4) g.pose().rotate(left * 3.14159f);
+            int half = Math.round(size / 2);
+            g.fill(-half, -half, half, half, 0xFF6B4A32);
+            g.fill(-half, -half, half, -half + Math.max(1, half / 2), 0xFF5DAA3C);
+            g.pose().popMatrix();
+        }
+        g.disableScissor();
     }
 
     static boolean wheel(MenuScreen screen, double mx, double my, double dy) {

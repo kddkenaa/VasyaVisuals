@@ -50,6 +50,7 @@ final class Shapes {
         Vec3 me = player.getPosition(partial);
         // всё собирается в список четырёхугольников и отправляется одним вызовом
         var mesh = new Mesh(camera);
+        Sky.draw(mesh);
         Extra.shapes(mesh, partial);
 
         float life = S.f("3d.time") * 1000;
@@ -132,6 +133,11 @@ final class Shapes {
         final List<Vertex> vertices = new ArrayList<>();
         private final Vec3 camera;
         private final int alpha = S.i("3d.alpha");
+
+        /** Вершина с готовым цветом, координаты относительно камеры. */
+        void raw(float x, float y, float z, int color) {
+            vertices.add(new Vertex(x, y, z, color));
+        }
 
         Mesh(Vec3 camera) {
             this.camera = camera;

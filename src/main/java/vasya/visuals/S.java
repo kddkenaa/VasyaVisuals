@@ -290,8 +290,18 @@ final class S {
         num("low.alpha", "Яркость", 110, 30, 220, 10);
 
         module(WORLD, "Небо", "Свой цвет неба", Config.SKY, null);
-        group("Цвет", true);
+        group("Живое небо", true);
+        pick("sky.style", "Небо", 1, Sky.names());
+        num("sky.speed", "Скорость", 1, 0.2f, 3, 0.1f);
+        num("sky.stars", "Звёзды", 250, 0, 600, 25);
+        group("Цвет", false);
         color("sky", 2);
+
+        module(WORLD, "Чанки", "Анимация загрузки", Config.CHUNKS, null);
+        group("Анимация", true);
+        pick("chunk.mode", "Вид", 0, ChunkAnim.MODES);
+        num("chunk.time", "Длительность (мс)", 900, 300, 2500, 100);
+        num("chunk.height", "Высота", 48, 8, 96, 8);
 
         module(WORLD, "Время и погода", "Только у тебя", Config.TIME, null);
         group("Основное", true);

@@ -14,6 +14,8 @@ public final class World {
     }
 
     static void tick(Minecraft client) {
+        // новая анимация чанков включается после перезагрузки шейдеров
+        if (client.gui.screen() == null && ChunkAnim.needsReload()) client.reloadResourcePacks();
         if (client.level == null || !Config.enabled[Config.TIME]) return;
         int weather = S.i("time.weather");
         if (weather == 0) return;
@@ -25,7 +27,7 @@ public final class World {
 
     public static boolean fogActive() { return skyActive(); }
 
-    public static int skyColor() { return S.rgb("sky", 0); }
+    public static int skyColor() { return S.i("sky.style") > 0 ? Sky.color() : S.rgb("sky", 0); }
 
     public static int fogColor() { return Extra.horizon(); }
 }
