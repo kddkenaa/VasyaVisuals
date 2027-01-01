@@ -1,7 +1,9 @@
 package vasya.visuals;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -14,8 +16,9 @@ final class MenuScreen extends Screen {
     private static int tab;
     private static int scroll;
 
-    // true, чтобы клик, открывший экран, не сработал повторно
-    private boolean wasDown = true;
+    // приходят из событий экрана: опрос mouseHandler при открытом меню не работает
+    private boolean mouseDown;
+    private boolean mouseClick;
     private boolean editing;
     private int dragging = -1;
     private S.Opt sliding;
@@ -32,10 +35,10 @@ final class MenuScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        boolean down = minecraft.mouseHandler.isLeftPressed();
-        boolean clicked = down && !wasDown;
-        wasDown = down;
-        if (!down) sliding = null;
+        boolean down = mouseDown;
+        boolean clicked = mouseClick;
+        mouseClick = false;
+        if (!down && !clicked) sliding = null;
         if (editing) {
             editor(g, mouseX, mouseY, down, clicked);
         } else {
@@ -67,8 +70,8 @@ final class MenuScreen extends Screen {
         int x = left(), listX = x + TABS + 4;
         int visible = rows();
         int h = visible * ROW + 44;
-        Draw.round(g, x, TOP, TABS, h, 0xE0111119);
-        Draw.round(g, listX, TOP, LIST, h, 0xD0111119);
+        Draw.round(g, x, TOP, TABS, h, 0xF4111119);
+        Draw.round(g, listX, TOP, LIST, h, 0xF0111119);
         Draw.gradient(g, x + 3, TOP, TABS - 6, 2);
         Draw.gradient(g, listX + 3, TOP, LIST - 6, 2);
         g.centeredText(font, "VasyaVisuals", x + TABS / 2, TOP + 8, 0xFF000000 | Config.color(0));
@@ -165,6 +168,20 @@ final class MenuScreen extends Screen {
         Draw.round(g, x, y + 4, 16, 8, on ? 0xFF000000 | Config.color(0) : 0xFF33333F);
         int knob = x + (on ? 9 : 1);
         g.fill(knob, y + 5, knob + 6, y + 11, 0xFFFFFFFF);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
+        mouseDown = true;
+        mouseClick = true;
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) mouseDown = false;
+        return super.mouseReleased(event);
     }
 
     @Override

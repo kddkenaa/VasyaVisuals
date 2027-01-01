@@ -58,7 +58,8 @@ final class Effects {
 
         boolean onGround = player.onGround();
         if (Config.enabled[Config.JUMP] && wasOnGround && !onGround && player.getDeltaMovement().y > 0) {
-            waves.add(new Wave(player.getX(), player.getY() + 0.05, player.getZ()));
+            if (S.i("3d.jumpMode") != 1) waves.add(new Wave(player.getX(), player.getY() + 0.05, player.getZ()));
+            if (S.i("3d.jumpMode") > 0) Shapes.jump(player.getX(), player.getY() + 0.05, player.getZ());
         }
         wasOnGround = onGround;
 
@@ -94,7 +95,7 @@ final class Effects {
         }
 
         // шляпу видно только от третьего лица, чтобы не закрывала обзор
-        if (Config.enabled[Config.HAT] && !client.options.getCameraType().isFirstPerson()
+        if (Config.enabled[Config.HAT] && S.i("3d.hatMode") != 1 && !client.options.getCameraType().isFirstPerson()
                 && !player.isInvisible()) {
             for (int ring = 0; ring < 4; ring++) {
                 double radius = S.f("hat.radius") * (1 - ring * 0.28);
@@ -121,7 +122,7 @@ final class Effects {
         }
 
         var motion = player.getDeltaMovement();
-        if (Config.enabled[Config.TRAIL] && Math.hypot(motion.x, motion.z) > 0.08) {
+        if (Config.enabled[Config.TRAIL] && S.i("3d.trailMode") != 1 && Math.hypot(motion.x, motion.z) > 0.08) {
             double wide = S.f("trail.radius");
             for (int side = -1; side <= 1; side += 2) {
                 double angle = ticks * 0.5 * side;
@@ -175,6 +176,7 @@ final class Effects {
     }
 
     private static void burstKill(double x, double y, double z) {
+        Shapes.kill(x, y, z);
         int style = S.i("kill.style");
         double radius = S.f("kill.radius");
         float amount = S.f("kill.amount"), size = S.f("kill.size");
@@ -258,6 +260,7 @@ final class Effects {
         if (level == null || !Config.enabled[Config.BURST]) return;
         var random = level.getRandom();
         double cx = entity.getX(), cy = entity.getY() + entity.getBbHeight() / 2, cz = entity.getZ();
+        Shapes.hit(cx, cy, cz);
         // сфера из цветной пыли и разлетающиеся искры
         int count = S.i("hit.count");
         double radius = S.f("hit.radius");

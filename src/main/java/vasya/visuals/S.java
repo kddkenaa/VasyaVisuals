@@ -32,6 +32,7 @@ final class S {
 
     static final String[] ON_OFF = {"выкл", "вкл"};
     static final String[] SWINGS = {"ваниль", "рубящий", "тычок", "вертушка", "боковой", "плавный", "без удара"};
+    static final String[] MODES = {"частицы", "3D", "оба"};
     static final String[] COLOR_MODES = {"тема", "радуга", "свой"};
 
     static float f(String key) { return ALL.get(key).value; }
@@ -167,6 +168,24 @@ final class S {
         num("amb.radius", "Частицы мира: радиус", 8, 3, 24, 1);
         num("esp.speed", "Огоньки цели: скорость", 0.25f, 0.05f, 0.8f, 0.05f);
         num("esp.size", "Огоньки цели: размер", 0.5f, 0.2f, 1.5f, 0.05f);
+
+        page("3D эффекты");
+        color("3d", 0);
+        num("3d.alpha", "Яркость", 170, 40, 255, 5);
+        num("3d.time", "Время вспышек (сек)", 0.8f, 0.3f, 3, 0.1f);
+        num("3d.jumpRadius", "Прыжок: радиус", 1.8f, 0.5f, 5, 0.1f);
+        flag("3d.target", "Кольцо вокруг цели", true);
+        num("3d.targetSpeed", "Кольцо: скорость", 1, 0.2f, 4, 0.1f);
+        flag("3d.hit", "Кольцо при ударе", true);
+        num("3d.beamHeight", "Убийство: высота столба", 6, 2, 20, 0.5f);
+        num("3d.beamWidth", "Убийство: ширина столба", 0.6f, 0.2f, 2, 0.1f);
+        num("3d.flash", "Убийство: вспышка экрана", 90, 0, 220, 10);
+        pick("3d.jumpMode", "Прыжок: вид", 1, MODES);
+        pick("3d.hatMode", "Шляпа: вид", 1, MODES);
+        pick("3d.trailMode", "Шлейф: вид", 1, MODES);
+        num("3d.trailTime", "Шлейф: длина (сек)", 0.8f, 0.2f, 3, 0.1f);
+        num("3d.trailHeight", "Шлейф: высота", 0.9f, 0.1f, 1.8f, 0.1f);
+        button("▶ Проверить убийство", Effects::test);
 
         page("Стиль HUD");
         num("ui.alpha", "Фон панелей", 112, 0, 230, 5);

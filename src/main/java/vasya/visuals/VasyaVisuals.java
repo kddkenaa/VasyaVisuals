@@ -22,6 +22,7 @@ public class VasyaVisuals implements ClientModInitializer {
                 "key.vasyavisuals.menu", InputConstants.Type.KEYBOARD,
                 SDLScancode.SDL_SCANCODE_RSHIFT, KeyMapping.Category.MISC));
 
+        LevelRenderEvents.COLLECT_SUBMITS.register(Shapes::draw);
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register(BlockHighlight::draw);
 
         // свой прицел вместо ванильного; если выключен, остаётся обычный
