@@ -6,176 +6,324 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
-/** Боковое меню: вкладки, ползунки, переключатели и перетаскивание HUD. Мир виден за меню. */
+/**
+ * Меню в два уровня: окно с карточками функций и боковая панель настроек одной функции,
+ * чтобы игра и руки были видны во время настройки.
+ */
 final class MenuScreen extends Screen {
-    private static final int TABS = 82, LIST = 200, ROW = 16, TOP = 12;
-    private static int tab;
-    private static int scroll;
+    private static final int WIN_W = 420, WIN_H = 244, SIDE = 92, PANEL_W = 196;
+    private static final int BG = 0xF20E0E16, CARD = 0xFF181824, CARD_HOVER = 0xFF232334, MUTED = 0xFF8C8C9E;
 
-    // приходят из событий экрана: опрос mouseHandler при открытом меню не работает
-    private boolean mouseDown;
-    private boolean mouseClick;
-    private boolean editing;
-    private int dragging = -1;
+    // помнит место между открытиями
+    private static int category;
+    private static S.Module opened;
+
+    private final Map<Object, Float> anim = new HashMap<>();
+    private boolean mouseDown, leftClick, rightClick, editing, flipped;
+    private int dragging = -1, grabX, grabY;
     private S.Opt sliding;
-    private int grabX, grabY;
+    private float scroll, slide;
+    private float scale = 1;
+    private int mx, my;
+    private long lastFrame = System.currentTimeMillis();
+    private float dt;
 
     MenuScreen() {
         super(Component.literal("VasyaVisuals"));
     }
 
+    /** HUD под меню только мешает; виден, когда настраиваешь его или стиль. */
+    boolean hidesHud() {
+        return !editing && (opened == null || opened.category < 4);
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        // без затемнения и размытия: настройки видно сразу в игре
+        // без размытия: изменения видно сразу
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        boolean down = mouseDown;
-        boolean clicked = mouseClick;
-        mouseClick = false;
-        if (!down && !clicked) sliding = null;
+        long now = System.currentTimeMillis();
+        dt = Math.min(0.1f, (now - lastFrame) / 1000f);
+        lastFrame = now;
+        boolean left = leftClick, right = rightClick;
+        leftClick = rightClick = false;
+        if (!mouseDown && !left) sliding = null;
+        Config.theme = S.i("ui.theme");
+
         if (editing) {
-            editor(g, mouseX, mouseY, down, clicked);
-        } else {
-            menu(g, mouseX, mouseY, clicked);
-        }
-    }
-
-    private int left() {
-        return Config.panelRight ? width - TABS - LIST - 10 : 6;
-    }
-
-    private int rows() {
-        return Math.max(1, (height - TOP * 2 - 44) / ROW);
-    }
-
-    /** Названия вкладок: "Функции" плюс страницы настроек. */
-    private static List<String> titles() {
-        var titles = new ArrayList<String>();
-        titles.add("Функции");
-        for (var page : S.PAGES) titles.add(page.title());
-        return titles;
-    }
-
-    private int size() {
-        return tab == 0 ? Config.NAMES.length : S.PAGES.get(tab - 1).opts().size();
-    }
-
-    private void menu(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean clicked) {
-        int x = left(), listX = x + TABS + 4;
-        int visible = rows();
-        int h = visible * ROW + 44;
-        Draw.round(g, x, TOP, TABS, h, 0xF4111119);
-        Draw.round(g, listX, TOP, LIST, h, 0xF0111119);
-        Draw.gradient(g, x + 3, TOP, TABS - 6, 2);
-        Draw.gradient(g, listX + 3, TOP, LIST - 6, 2);
-        g.centeredText(font, "VasyaVisuals", x + TABS / 2, TOP + 8, 0xFF000000 | Config.color(0));
-
-        var titles = titles();
-        for (int i = 0; i < titles.size(); i++) {
-            int y = TOP + 22 + i * ROW;
-            boolean hover = inside(mouseX, mouseY, x, y, TABS, ROW);
-            if (i == tab) g.fill(x + 2, y, x + TABS - 2, y + ROW, 0x40000000 | Config.color(0));
-            else if (hover) g.fill(x + 2, y, x + TABS - 2, y + ROW, 0x20FFFFFF);
-            g.text(font, titles.get(i), x + 7, y + 4, i == tab ? 0xFFFFFFFF : 0xFFA0A0AC, false);
-            if (hover && clicked && tab != i) {
-                tab = i;
-                scroll = 0;
-                ViewModel.stopPreview();
-                return;
-            }
-        }
-
-        g.text(font, titles.get(tab), listX + 8, TOP + 8, 0xFFFFFFFF, true);
-        scroll = Math.clamp(scroll, 0, Math.max(0, size() - visible));
-        for (int row = 0; row < visible && row + scroll < size(); row++) {
-            int y = TOP + 22 + row * ROW;
-            boolean hover = inside(mouseX, mouseY, listX, y, LIST, ROW);
-            if (hover) g.fill(listX + 2, y, listX + LIST - 2, y + ROW, 0x18FFFFFF);
-            if (tab == 0) {
-                int id = row + scroll;
-                boolean on = Config.enabled[id];
-                g.text(font, Config.NAMES[id], listX + 8, y + 4, on ? 0xFFFFFFFF : 0xFF80808C, false);
-                toggle(g, listX + LIST - 28, y, on);
-                if (hover && clicked) Config.enabled[id] = !on;
-            } else {
-                option(g, S.PAGES.get(tab - 1).opts().get(row + scroll), listX, y, mouseX, hover, clicked);
-            }
-        }
-        if (size() > visible) {
-            int track = visible * ROW, bar = Math.max(8, track * visible / size());
-            int by = TOP + 22 + (track - bar) * scroll / (size() - visible);
-            g.fill(listX + LIST - 3, by, listX + LIST - 1, by + bar, 0xFF000000 | Config.color(0));
-        }
-
-        int y = TOP + h - 19;
-        if (button(g, listX + 4, y, 72, "Тема: " + Config.THEME_NAMES[Config.theme], mouseX, mouseY) && clicked) {
-            Config.theme = (Config.theme + 1) % Config.THEME_NAMES.length;
-        }
-        if (button(g, listX + 79, y, 70, "Двигать HUD", mouseX, mouseY) && clicked) editing = true;
-        if (button(g, listX + 152, y, 44, "Готово", mouseX, mouseY) && clicked) onClose();
-        if (button(g, x + 4, y, TABS - 8, Config.panelRight ? "◀ Влево" : "Вправо ▶", mouseX, mouseY) && clicked) {
-            Config.panelRight = !Config.panelRight;
-        }
-    }
-
-    private void option(GuiGraphicsExtractor g, S.Opt o, int x, int y, int mouseX, boolean hover, boolean clicked) {
-        if (o.action != null) {
-            Draw.round(g, x + 6, y + 1, LIST - 12, ROW - 2, hover ? 0xFF2E2E42 : 0xFF1E1E2C);
-            g.centeredText(font, o.name, x + LIST / 2, y + 4, 0xFFFFFFFF);
-            if (hover && clicked) o.action.run();
+            editor(g, mouseX, mouseY, left);
             return;
         }
-        g.text(font, o.name, x + 8, y + 4, o.value == o.def ? 0xFFB8B8C4 : 0xFFFFFFFF, false);
-        // клик по названию сбрасывает значение
-        if (hover && clicked && mouseX < x + 112) o.value = o.def;
-        int cx = x + 120, cw = LIST - 128;
-        if (o.choices != null) {
-            if (o.choices == S.ON_OFF) {
-                toggle(g, x + LIST - 28, y, o.value >= 0.5f);
-                if (hover && clicked && mouseX >= x + 112) o.value = o.value >= 0.5f ? 0 : 1;
+        // меню само уменьшается, если окно игры маленькое
+        scale = Math.min(1, Math.min((width - 8f) / WIN_W, (height - 8f) / WIN_H));
+        mx = Math.round(mouseX / scale);
+        my = Math.round(mouseY / scale);
+        int w = Math.round(width / scale), h = Math.round(height / scale);
+        g.pose().pushMatrix();
+        g.pose().scale(scale, scale);
+        slide = approach(slide, 1, 14);
+        if (opened == null) home(g, w, h, left);
+        else panel(g, w, h, left, right);
+        g.pose().popMatrix();
+    }
+
+    private float approach(float value, float goal, float speed) {
+        return value + (goal - value) * Math.min(1, dt * speed);
+    }
+
+    private float animate(Object key, boolean on) {
+        float value = approach(anim.getOrDefault(key, on ? 1f : 0f), on ? 1 : 0, 16);
+        anim.put(key, value);
+        return value;
+    }
+
+    private static int accent() {
+        return 0xFF000000 | Config.color(0);
+    }
+
+    // ---------- окно с карточками ----------
+
+    private void home(GuiGraphicsExtractor g, int w, int h, boolean left) {
+        g.fill(0, 0, w, h, 0x50000000);
+        int x = (w - WIN_W) / 2, y = (h - WIN_H) / 2 + Math.round((1 - slide) * 12);
+        Draw.round(g, x, y, WIN_W, WIN_H, BG);
+        Draw.gradient(g, x + 3, y, WIN_W - 6, 2);
+        g.fill(x + SIDE, y + 10, x + SIDE + 1, y + WIN_H - 10, 0x20FFFFFF);
+
+        g.text(font, "Vasya", x + 12, y + 13, 0xFFFFFFFF, true);
+        g.text(font, "Visuals", x + 12 + font.width("Vasya"), y + 13, accent(), true);
+
+        for (int i = 0; i < S.CATEGORIES.length; i++) {
+            int cy = y + 34 + i * 22;
+            boolean hover = inside(x + 6, cy, SIDE - 12, 19);
+            float a = animate("cat" + i, i == category);
+            if (a > 0.02f) Draw.round(g, x + 6, cy, SIDE - 12, 19, (int) (a * 60) << 24 | Config.color(0));
+            else if (hover) Draw.round(g, x + 6, cy, SIDE - 12, 19, 0x18FFFFFF);
+            g.fill(x + 6, cy + 5, x + 8, cy + 5 + Math.round(9 * a), accent());
+            g.text(font, S.CATEGORIES[i], x + 14, cy + 6, i == category ? 0xFFFFFFFF : MUTED, false);
+            if (hover && left && category != i) {
+                category = i;
+                scroll = 0;
                 return;
             }
-            g.centeredText(font, "< " + o.choices[Math.round(o.value)] + " >", cx + cw / 2, y + 4,
-                    0xFF000000 | Config.color(0));
-            if (hover && clicked && mouseX >= x + 112) {
-                int step = mouseX < cx + cw / 2 ? -1 : 1;
+        }
+        if (chip(g, x + 6, y + WIN_H - 24, SIDE - 12, "Двигать HUD", false) && left) editing = true;
+
+        int gx = x + SIDE + 10, gy = y + 32;
+        int cardW = (WIN_W - SIDE - 26) / 2, cardH = 34;
+        g.text(font, S.CATEGORIES[category], gx, y + 13, 0xFFFFFFFF, true);
+        String hint = "нажми на карточку: настройки";
+        g.text(font, hint, x + WIN_W - 10 - font.width(hint), y + 13, MUTED, false);
+
+        int count = 0;
+        for (var m : S.MODULES) if (m.category == category) count++;
+        int view = WIN_H - 40;
+        scroll = Math.clamp(scroll, 0, Math.max(0, (count + 1) / 2 * (cardH + 5) - view));
+
+        S.Module clickedCard = null;
+        g.enableScissor(gx, gy, x + WIN_W - 6, gy + view);
+        int n = 0;
+        for (var m : S.MODULES) {
+            if (m.category != category) continue;
+            int cx = gx + (n % 2) * (cardW + 6), cy = gy + n / 2 * (cardH + 5) - Math.round(scroll);
+            n++;
+            boolean hover = inside(cx, cy, cardW, cardH) && my >= gy && my < gy + view;
+            boolean on = m.isOn();
+            Draw.round(g, cx, cy, cardW, cardH, hover ? CARD_HOVER : CARD);
+            float a = animate(m, on);
+            g.fill(cx, cy + 6, cx + 2, cy + cardH - 6, on ? accent() : 0xFF3A3A4A);
+            g.text(font, fit(m.name, cardW - 38), cx + 9, cy + 7, on || !m.switchable() ? 0xFFFFFFFF : MUTED, false);
+            g.text(font, fit(m.desc, cardW - 16), cx + 9, cy + 20, MUTED, false);
+            if (m.switchable()) toggle(g, cx + cardW - 24, cy + 5, a);
+            if (hover && left) {
+                if (m.switchable() && inside(cx + cardW - 30, cy, 30, 18)) m.toggle();
+                else clickedCard = m;
+            }
+        }
+        g.disableScissor();
+        if (clickedCard != null) {
+            opened = clickedCard;
+            scroll = 0;
+            slide = 0;
+        }
+    }
+
+    // ---------- боковая панель настроек ----------
+
+    private void panel(GuiGraphicsExtractor g, int w, int h, boolean left, boolean right) {
+        S.Module m = opened;
+        // панель встаёт с противоположной стороны от настраиваемой руки
+        boolean atRight = m.name.equals("Левая рука") ^ flipped;
+        int height = h - 12;
+        int x = atRight ? w - PANEL_W - 6 + Math.round((1 - slide) * 30) : 6 - Math.round((1 - slide) * 30);
+        int y = 6;
+        Draw.round(g, x, y, PANEL_W, height, BG);
+        Draw.gradient(g, x + 3, y, PANEL_W - 6, 2);
+
+        if (chip(g, x + 6, y + 8, 18, "<", false) && left) {
+            back();
+            return;
+        }
+        g.text(font, fit(m.name, PANEL_W - 88), x + 30, y + 12, 0xFFFFFFFF, true);
+        if (chip(g, x + PANEL_W - 24, y + 8, 18, "⇄", false) && left) flipped = !flipped;
+        if (m.switchable()) {
+            toggle(g, x + PANEL_W - 46, y + 10, animate(m, m.isOn()));
+            if (left && inside(x + PANEL_W - 50, y + 8, 24, 16)) m.toggle();
+        }
+
+        int top = y + 30, bottom = y + height - 18;
+        int content = 0;
+        g.enableScissor(x, top, x + PANEL_W, bottom);
+        int cy = top - Math.round(scroll);
+        boolean mouseIn = inside(x, top, PANEL_W, bottom - top);
+        for (var group : m.groups) {
+            boolean hover = mouseIn && inside(x + 6, cy, PANEL_W - 12, 16);
+            Draw.round(g, x + 6, cy, PANEL_W - 12, 16, hover ? CARD_HOVER : CARD);
+            g.text(font, group.title, x + 12, cy + 4, group.open ? accent() : 0xFFD0D0DC, false);
+            g.text(font, group.open ? "−" : "+", x + PANEL_W - 18, cy + 4, MUTED, false);
+            if (hover && left) group.open = !group.open;
+            cy += 18;
+            content += 18;
+            if (!group.open) continue;
+
+            int column = 0;
+            for (var o : group.opts) {
+                if (!o.visible.getAsBoolean()) continue;
+                if (o.half) {
+                    int cw = (PANEL_W - 24) / 2;
+                    int cx = x + 10 + column * (cw + 4);
+                    if (chip(g, cx, cy, cw, o.name, o.selected.getAsBoolean()) && mouseIn && left) o.action.run();
+                    column ^= 1;
+                    if (column == 0) {
+                        cy += 18;
+                        content += 18;
+                    }
+                    continue;
+                }
+                if (column == 1) {
+                    column = 0;
+                    cy += 18;
+                    content += 18;
+                }
+                int used = row(g, o, x + 10, cy, PANEL_W - 20, mouseIn, left, right);
+                cy += used;
+                content += used;
+            }
+            if (column == 1) {
+                cy += 18;
+                content += 18;
+            }
+            cy += 4;
+            content += 4;
+        }
+        g.disableScissor();
+        scroll = Math.clamp(scroll, 0, Math.max(0, content - (bottom - top)));
+        if (content > bottom - top) {
+            int track = bottom - top, bar = Math.max(12, track * track / content);
+            int by = top + Math.round((track - bar) * scroll / (content - track));
+            g.fill(x + PANEL_W - 4, by, x + PANEL_W - 2, by + bar, accent());
+        }
+        g.centeredText(font, "ПКМ по настройке: сброс", x + PANEL_W / 2, y + height - 13, 0xFF6A6A7C);
+    }
+
+    /** Рисует одну настройку и возвращает занятую высоту. */
+    private int row(GuiGraphicsExtractor g, S.Opt o, int x, int y, int w, boolean mouseIn,
+                    boolean left, boolean right) {
+        if (o.action != null) {
+            if (chip(g, x, y, w, o.name, false) && mouseIn && left) o.action.run();
+            return 19;
+        }
+        boolean toggle = o.choices == S.ON_OFF;
+        int h = toggle || o.choices != null ? 18 : 22;
+        boolean hover = mouseIn && inside(x, y, w, h);
+        if (hover) Draw.round(g, x - 2, y, w + 4, h, 0x14FFFFFF);
+        if (hover && right) o.value = o.def;
+        int label = o.value == o.def ? 0xFFB4B4C4 : 0xFFFFFFFF;
+        g.text(font, o.name, x + 2, y + 4, label, false);
+
+        if (toggle) {
+            toggle(g, x + w - 18, y + 1, animate(o, o.value >= 0.5f));
+            if (hover && left) o.value = o.value >= 0.5f ? 0 : 1;
+        } else if (o.choices != null) {
+            int cw = 88, cx = x + w - cw;
+            Draw.round(g, cx, y + 2, cw, 14, CARD);
+            g.text(font, "<", cx + 4, y + 5, MUTED, false);
+            g.text(font, ">", cx + cw - 9, y + 5, MUTED, false);
+            g.centeredText(font, o.choices[Math.round(o.value)], cx + cw / 2, y + 5, accent());
+            if (hover && left) {
+                int step = inside(cx, y, cw / 2, h) ? -1 : 1;
                 o.value = Math.floorMod(Math.round(o.value) + step, o.choices.length);
             }
-            return;
+        } else {
+            if (hover && left) sliding = o;
+            if (sliding == o) {
+                float part = Math.clamp((mx - x) / (float) w, 0f, 1f);
+                float raw = o.min + part * (o.max - o.min);
+                o.value = Math.clamp(Math.round(raw / o.step) * o.step, o.min, o.max);
+            }
+            String text = o.step >= 1 ? String.valueOf(Math.round(o.value))
+                    : String.format(Locale.ROOT, o.step < 0.01f ? "%.3f" : "%.2f", o.value);
+            g.text(font, text, x + w - 2 - font.width(text), y + 4, accent(), false);
+            int fill = Math.round(w * (o.value - o.min) / (o.max - o.min));
+            g.fill(x, y + 17, x + w, y + 19, 0xFF2C2C3C);
+            g.fill(x, y + 17, x + fill, y + 19, accent());
+            g.fill(x + fill - 2, y + 15, x + fill + 2, y + 21, 0xFFFFFFFF);
         }
-        if (hover && clicked && mouseX >= x + 112) sliding = o;
-        if (sliding == o) {
-            float part = Math.clamp((mouseX - cx) / (float) cw, 0f, 1f);
-            float raw = o.min + part * (o.max - o.min);
-            o.value = Math.clamp(Math.round(raw / o.step) * o.step, o.min, o.max);
-        }
-        float part = (o.value - o.min) / (o.max - o.min);
-        g.fill(cx, y + 13, cx + cw, y + 14, 0x50FFFFFF);
-        g.fill(cx, y + 13, cx + (int) (cw * part), y + 14, 0xFF000000 | Config.color(0));
-        g.fill(cx + (int) (cw * part) - 1, y + 11, cx + (int) (cw * part) + 2, y + 16, 0xFFFFFFFF);
-        String text = o.step >= 1 ? String.valueOf(Math.round(o.value))
-                : String.format(Locale.ROOT, o.step < 0.01f ? "%.3f" : "%.2f", o.value);
-        g.centeredText(font, text, cx + cw / 2, y + 2, 0xFFFFFFFF);
+        return h;
     }
 
-    private static void toggle(GuiGraphicsExtractor g, int x, int y, boolean on) {
-        Draw.round(g, x, y + 4, 16, 8, on ? 0xFF000000 | Config.color(0) : 0xFF33333F);
-        int knob = x + (on ? 9 : 1);
-        g.fill(knob, y + 5, knob + 6, y + 11, 0xFFFFFFFF);
+    // ---------- общие элементы ----------
+
+    private boolean chip(GuiGraphicsExtractor g, int x, int y, int w, String text, boolean selected) {
+        boolean hover = inside(x, y, w, 16);
+        Draw.round(g, x, y, w, 16, selected ? 0xFF000000 | Config.color(0) : hover ? 0xFF34344A : CARD_HOVER);
+        g.centeredText(font, fit(text, w - 4), x + w / 2, y + 4, selected ? 0xFF101018 : 0xFFFFFFFF);
+        return hover;
     }
+
+    private static void toggle(GuiGraphicsExtractor g, int x, int y, float a) {
+        Draw.round(g, x, y, 18, 10, a > 0.5f ? accent() : 0xFF3A3A4A);
+        int knob = x + 1 + Math.round(a * 8);
+        g.fill(knob, y + 1, knob + 8, y + 9, 0xFFFFFFFF);
+    }
+
+    private String fit(String text, int max) {
+        if (font.width(text) <= max) return text;
+        while (text.length() > 1 && font.width(text + "..") > max) text = text.substring(0, text.length() - 1);
+        return text + "..";
+    }
+
+    private boolean inside(int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    private void back() {
+        opened = null;
+        scroll = 0;
+        slide = 0;
+        ViewModel.stopPreview();
+    }
+
+    // ---------- ввод ----------
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick);
-        mouseDown = true;
-        mouseClick = true;
-        return true;
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            mouseDown = true;
+            leftClick = true;
+            return true;
+        }
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+            rightClick = true;
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
@@ -186,17 +334,17 @@ final class MenuScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        scroll -= (int) Math.signum(vertical) * 2;
+        scroll -= (float) vertical * 20;
         return true;
     }
 
-    private void editor(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean down, boolean clicked) {
+    private void editor(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean clicked) {
         Hud.editing = true;
+        mx = mouseX;
+        my = mouseY;
         g.centeredText(font, "Тащи элементы мышкой", width / 2, height / 2 - 30, 0xFFFFFFFF);
-        if (button(g, width / 2 - 103, height / 2 - 14, 100, "Сбросить", mouseX, mouseY) && clicked) {
-            Config.resetPositions();
-        }
-        if (button(g, width / 2 + 3, height / 2 - 14, 100, "Назад", mouseX, mouseY) && clicked) {
+        if (chip(g, width / 2 - 103, height / 2 - 14, 100, "Сбросить", false) && clicked) Config.resetPositions();
+        if (chip(g, width / 2 + 3, height / 2 - 14, 100, "Готово", false) && clicked) {
             editing = false;
             Hud.editing = false;
             Config.save();
@@ -207,29 +355,18 @@ final class MenuScreen extends Screen {
             if (b[2] == 0) continue;
             g.fill(b[0], b[1], b[0] + b[2], b[1] + 1, 0xFFFFFFFF);
             g.fill(b[0], b[1] + b[3] - 1, b[0] + b[2], b[1] + b[3], 0xFFFFFFFF);
-            if (clicked && dragging < 0 && inside(mouseX, mouseY, b[0], b[1], b[2], b[3])) {
+            if (clicked && dragging < 0 && inside(b[0], b[1], b[2], b[3])) {
                 dragging = id;
                 grabX = mouseX - b[0];
                 grabY = mouseY - b[1];
             }
         }
-        if (!down) dragging = -1;
+        if (!mouseDown) dragging = -1;
         if (dragging >= 0) {
             int[] b = Hud.bounds[dragging];
             Config.posX[dragging] = Math.clamp((mouseX - grabX) / (float) Math.max(1, width - b[2]), 0f, 1f);
             Config.posY[dragging] = Math.clamp((mouseY - grabY) / (float) Math.max(1, height - b[3]), 0f, 1f);
         }
-    }
-
-    private boolean button(GuiGraphicsExtractor g, int x, int y, int w, String text, int mouseX, int mouseY) {
-        boolean hover = inside(mouseX, mouseY, x, y, w, 16);
-        Draw.round(g, x, y, w, 16, hover ? 0xF02E2E42 : 0xF01E1E2C);
-        g.centeredText(font, text, x + w / 2, y + 4, 0xFFFFFFFF);
-        return hover;
-    }
-
-    private static boolean inside(int mx, int my, int x, int y, int w, int h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
     @Override

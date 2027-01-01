@@ -4,6 +4,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.EntityHitResult;
 
@@ -62,6 +63,10 @@ final class Hud {
         float dt = Math.min((now - lastFrame) / 1000f, 0.1f);
         lastFrame = now;
         for (int[] box : bounds) box[2] = 0;
+        if (client.gui.screen() instanceof MenuScreen menu && menu.hidesHud()) return;
+
+        if (Config.enabled[Config.LOWHP] && player.getHealth() <= S.f("low.hp")) lowHealth(g, now);
+        if (Config.enabled[Config.ARMOR]) armor(g, client);
 
         if (Config.enabled[Config.WATERMARK]) {
             var info = client.getConnection() == null ? null : client.getConnection().getPlayerInfo(player.getUUID());
@@ -257,6 +262,30 @@ final class Hud {
         int w = g.guiWidth(), h = g.guiHeight(), size = h / 4;
         g.fillGradient(0, 0, w, size, edge, clear);
         g.fillGradient(0, h - size, w, h, clear, edge);
+    }
+
+    private static void lowHealth(GuiGraphicsExtractor g, long now) {
+        int alpha = (int) (S.i("low.alpha") * (0.7 + 0.3 * Math.sin(now / 180.0)));
+        int edge = alpha << 24 | 0xC0101C, clear = 0xC0101C;
+        int w = g.guiWidth(), h = g.guiHeight(), size = h / 4;
+        g.fillGradient(0, 0, w, size, edge, clear);
+        g.fillGradient(0, h - size, w, h, clear, edge);
+    }
+
+    private static void armor(GuiGraphicsExtractor g, Minecraft client) {
+        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        boolean any = editing;
+        for (var slot : slots) any |= !client.player.getItemBySlot(slot).isEmpty();
+        if (!any) return;
+        int[] b = at(g, Config.ARMOR, 80, 22);
+        Draw.panel(g, b[0], b[1], 80, 22);
+        for (int i = 0; i < slots.length; i++) {
+            var stack = client.player.getItemBySlot(slots[i]);
+            if (stack.isEmpty()) continue;
+            g.item(stack, b[0] + 3 + i * 19, b[1] + 3);
+            g.itemDecorations(client.font, stack, b[0] + 3 + i * 19, b[1] + 3);
+        }
+        g.pose().popMatrix();
     }
 
     private static void killBanner(GuiGraphicsExtractor g, Minecraft client, long now) {

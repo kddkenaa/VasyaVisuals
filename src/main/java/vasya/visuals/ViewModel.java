@@ -9,16 +9,24 @@ public final class ViewModel {
     private static String preview = "";
 
     // x, y, z, rx, ry, rz, size, width, swing, power, sharp, equip
+    // пресеты держат предмет в кадре: "отдаление" только положительное, высота почти не опускается
     private static final float[][] PRESETS = {
             {0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1},
-            {0.1f, -0.06f, -0.2f, 0, 0, 0, 0.65f, 1, 0, 1, 1, 1},
-            {0.16f, -0.22f, -0.1f, 0, 0, 0, 0.8f, 1, 5, 0.7f, 1.4f, 0},
-            {-0.1f, 0.04f, -0.16f, -12, -8, 6, 0.9f, 1, 2, 1, 1.5f, 0},
-            {0.2f, -0.08f, -0.35f, 4, 14, -10, 1.1f, 1, 4, 1, 0.8f, 1},
-            {0.08f, -0.04f, -0.24f, -6, 10, 18, 0.95f, 0.85f, 3, 1, 1.2f, 0}};
+            {0.06f, 0.02f, 0.08f, 0, 0, 0, 0.7f, 1, 0, 1, 1, 1},
+            {0.1f, -0.06f, 0.1f, 0, 0, 0, 0.8f, 1, 5, 0.7f, 1.4f, 0},
+            {-0.08f, 0.04f, 0.06f, -14, -8, 6, 0.9f, 1, 2, 1, 1.5f, 0},
+            {0.08f, 0.04f, 0.2f, 4, 12, -8, 1.1f, 1, 4, 1, 0.8f, 1},
+            {0.04f, 0.04f, 0.1f, -6, 10, 18, 0.9f, 0.85f, 3, 1, 1.2f, 0}};
 
     static void preset(String p, int n) {
         for (int i = 0; i < KEYS.length; i++) S.set(p + KEYS[i], PRESETS[n][i]);
+    }
+
+    static boolean matches(String p, int n) {
+        for (int i = 0; i < KEYS.length; i++) {
+            if (Math.abs(S.f(p + KEYS[i]) - PRESETS[n][i]) > 0.005f) return false;
+        }
+        return true;
     }
 
     static void copy(String from, String to) {

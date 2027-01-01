@@ -16,14 +16,16 @@ final class Config {
     static final String[] NAMES = {"Водяной знак", "Инфо", "Список функций", "Клавиши",
             "Панель цели", "Хитмаркер", "Волна прыжка", "Взрыв удара", "Шлейф",
             "Подсветка цели", "Китайская шляпа", "Частицы в мире",
-            "Эффекты зелий", "Компас", "CPS", "Прицел", "Эффект убийства", "Подсветка блока"};
+            "Эффекты зелий", "Компас", "CPS", "Прицел", "Эффект убийства", "Подсветка блока",
+            "Небо", "Туман", "Время и погода", "Броня", "Мало здоровья"};
     static final int WATERMARK = 0, INFO = 1, LIST = 2, KEYS = 3, TARGET = 4,
             HITMARKER = 5, JUMP = 6, BURST = 7, TRAIL = 8,
             ESP = 9, HAT = 10, AMBIENT = 11,
-            EFFECTS = 12, COMPASS = 13, CPS = 14, CROSSHAIR = 15, KILL = 16, BLOCK = 17;
+            EFFECTS = 12, COMPASS = 13, CPS = 14, CROSSHAIR = 15, KILL = 16, BLOCK = 17,
+            SKY = 18, FOG = 19, TIME = 20, ARMOR = 21, LOWHP = 22;
 
     /** Элементы HUD, которые можно двигать и масштабировать. */
-    static final int[] HUD_IDS = {WATERMARK, INFO, LIST, KEYS, TARGET, EFFECTS, COMPASS, CPS};
+    static final int[] HUD_IDS = {WATERMARK, INFO, LIST, KEYS, TARGET, EFFECTS, COMPASS, CPS, ARMOR};
     static String myPreset = "";
     static boolean panelRight;
 
@@ -40,6 +42,7 @@ final class Config {
         place(EFFECTS, 0.01f, 0.4f);
         place(COMPASS, 0.5f, 0.01f);
         place(CPS, 0.01f, 0.12f);
+        place(ARMOR, 0.65f, 0.93f);
     }
 
     private static void place(int id, float x, float y) {
@@ -54,6 +57,7 @@ final class Config {
         java.util.Arrays.fill(enabled, true);
         enabled[LIST] = false;
         enabled[TRAIL] = false;
+        enabled[SKY] = enabled[FOG] = enabled[TIME] = false;
         resetPositions();
     }
 
@@ -92,6 +96,9 @@ final class Config {
             for (var o : S.ALL.values()) {
                 S.set(o.key, Float.parseFloat(p.getProperty("o." + o.key, String.valueOf(o.value))));
             }
+            // тема раньше хранилась отдельно
+            if (!p.containsKey("o.ui.theme")) S.set("ui.theme", theme);
+            theme = S.i("ui.theme");
             myPreset = p.getProperty("preset", "");
             panelRight = Boolean.parseBoolean(p.getProperty("panelRight"));
         } catch (IOException | IllegalArgumentException e) {

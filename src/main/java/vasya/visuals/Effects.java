@@ -77,7 +77,7 @@ final class Effects {
             return ++wave.age >= life;
         });
 
-        if (Config.enabled[Config.ESP]) {
+        if (Config.enabled[Config.ESP] && S.on("esp.particles")) {
             var target = Hud.currentTarget(client);
             if (target != null) {
                 // два огонька летают по спирали вокруг цели
@@ -113,7 +113,12 @@ final class Effects {
             var random = level.getRandom();
             double range = S.f("amb.radius") * 2;
             for (int i = 0; i < S.i("amb.count"); i++) {
-                spawn(ParticleTypes.END_ROD,
+                spawn(switch (S.i("amb.type")) {
+                            case 1 -> ParticleTypes.SNOWFLAKE;
+                            case 2 -> ParticleTypes.CHERRY_LEAVES;
+                            case 3 -> ParticleTypes.SOUL_FIRE_FLAME;
+                            default -> ParticleTypes.END_ROD;
+                        },
                         player.getX() + (random.nextDouble() - 0.5) * range,
                         player.getY() + random.nextDouble() * 6,
                         player.getZ() + (random.nextDouble() - 0.5) * range,
@@ -176,8 +181,8 @@ final class Effects {
     }
 
     private static void burstKill(double x, double y, double z) {
-        Shapes.kill(x, y, z);
-        int style = S.i("kill.style");
+        if (S.on("kill.beam")) Shapes.kill(x, y, z);
+        int style = S.on("kill.particles") ? S.i("kill.style") : -1;
         double radius = S.f("kill.radius");
         float amount = S.f("kill.amount"), size = S.f("kill.size");
 

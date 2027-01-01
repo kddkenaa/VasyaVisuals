@@ -38,6 +38,7 @@ public class VasyaVisuals implements ClientModInitializer {
                 client.gui.setScreen(new MenuScreen());
             }
             Effects.tick(client);
+            World.tick(client);
         });
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
