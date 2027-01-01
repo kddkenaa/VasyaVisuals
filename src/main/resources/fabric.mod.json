@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "vasyavisuals",
+  "version": "${version}",
+  "name": "VasyaVisuals",
+  "description": "HUD, панель цели, круг при прыжке и частицы удара. Меню: правый Shift.",
+  "environment": "client",
+  "entrypoints": { "client": ["vasya.visuals.VasyaVisuals"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}
