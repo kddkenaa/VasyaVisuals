@@ -23,13 +23,9 @@ public final class World {
 
     public static boolean skyActive() { return Config.enabled[Config.SKY]; }
 
-    public static boolean fogActive() { return Config.enabled[Config.FOG]; }
+    public static boolean fogActive() { return skyActive(); }
 
     public static int skyColor() { return S.rgb("sky", 0); }
 
-    public static int fogColor() { return S.rgb("fog", 0.2f); }
-
-    public static float fogStart() { return S.f("fog.start"); }
-
-    public static float fogEnd() { return Math.max(S.f("fog.end"), S.f("fog.start") + 8); }
+    public static int fogColor() { return Extra.horizon(); }
 }

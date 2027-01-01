@@ -7,8 +7,9 @@ import java.util.function.BooleanSupplier;
 final class S {
     static final class Opt {
         final String key, name;
-        final float min, max, step, def;
-        final String[] choices;
+        float min, max, step;
+        final float def;
+        String[] choices;
         final Runnable action;
         float value;
         /** Лишние настройки прячутся, чтобы не было каши. */
@@ -70,8 +71,8 @@ final class S {
 
     static final List<Module> MODULES = new ArrayList<>();
     static final Map<String, Opt> ALL = new LinkedHashMap<>();
-    private static Module module;
-    private static Group group;
+    static Module module;
+    static Group group;
 
     static final String[] ON_OFF = {"выкл", "вкл"};
     static final String[] SWINGS = {"ваниль", "рубящий", "тычок", "вертушка", "боковой", "плавный", "без удара"};
@@ -86,12 +87,12 @@ final class S {
         o.value = Math.clamp(value, o.min, o.max);
     }
 
-    private static void module(int category, String name, String desc, int feature, String flag) {
+    static void module(int category, String name, String desc, int feature, String flag) {
         module = new Module(category, name, desc, feature, flag);
         MODULES.add(module);
     }
 
-    private static void group(String title, boolean open) {
+    static void group(String title, boolean open) {
         group = new Group(title, open);
         module.groups.add(group);
     }
@@ -107,23 +108,23 @@ final class S {
         ALL.put(key, new Opt(key, "", def ? 1 : 0, 0, 1, 1, ON_OFF, null));
     }
 
-    private static Opt num(String key, String name, float def, float min, float max, float step) {
+    static Opt num(String key, String name, float def, float min, float max, float step) {
         return add(new Opt(key, name, def, min, max, step, null, null));
     }
 
-    private static Opt pick(String key, String name, int def, String... choices) {
+    static Opt pick(String key, String name, int def, String... choices) {
         return add(new Opt(key, name, def, 0, choices.length - 1, 1, choices, null));
     }
 
-    private static Opt flag(String key, String name, boolean def) {
+    static Opt flag(String key, String name, boolean def) {
         return pick(key, name, def ? 1 : 0, ON_OFF);
     }
 
-    private static Opt button(String name, Runnable action) {
+    static Opt button(String name, Runnable action) {
         return add(new Opt("", name, 0, 0, 0, 0, null, action));
     }
 
-    private static void color(String prefix, int mode) {
+    static void color(String prefix, int mode) {
         pick(prefix + ".mode", "Цвет", mode, COLOR_MODES);
         String[] names = {"Красный", "Зелёный", "Синий"};
         String[] keys = {".r", ".g", ".b"};
@@ -249,10 +250,11 @@ final class S {
 
         module(COMBAT, "Прицел", "Свой прицел", Config.CROSSHAIR, null);
         group("Форма", true);
-        pick("ch.shape", "Форма", 0, "крест", "точка", "круг", "крест+точка", "квадрат", "уголки");
+        pick("ch.shape", "Форма", 0, "крест", "точка", "круг", "крест+точка", "квадрат", "уголки",
+                "Т-образный", "диагональный", "ромб", "галочка", "сердце", "звезда", "свой");
         num("ch.size", "Размер", 5, 1, 20, 1);
         num("ch.gap", "Зазор", 2, 0, 12, 1);
-        num("ch.thick", "Толщина", 1, 1, 5, 1);
+        num("ch.thick", "Толщина", 1, 0.25f, 5, 0.25f);
         group("Цвет", false);
         color("ch", 0);
         num("ch.alpha", "Непрозрачность", 255, 30, 255, 5);
@@ -290,13 +292,6 @@ final class S {
         module(WORLD, "Небо", "Свой цвет неба", Config.SKY, null);
         group("Цвет", true);
         color("sky", 2);
-
-        module(WORLD, "Туман", "Цвет и дальность", Config.FOG, null);
-        group("Цвет", true);
-        color("fog", 0);
-        group("Дальность", true);
-        num("fog.start", "Начало (блоки)", 16, 0, 128, 4);
-        num("fog.end", "Конец (блоки)", 128, 16, 512, 8);
 
         module(WORLD, "Время и погода", "Только у тебя", Config.TIME, null);
         group("Основное", true);
@@ -343,5 +338,7 @@ final class S {
         color("3d", 0);
         num("3d.alpha", "Яркость", 170, 40, 255, 5);
         num("3d.time", "Время вспышек (сек)", 0.8f, 0.3f, 3, 0.1f);
+
+        Extra.setup();
     }
 }

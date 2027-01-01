@@ -17,13 +17,9 @@ abstract class FogMixin {
     private void vasya$fog(Camera camera, int chunks, DeltaTracker delta, float darkness,
                            ClientLevel level, CallbackInfoReturnable<FogData> callback) {
         FogData fog = callback.getReturnValue();
-        if (fog == null || !World.fogActive()) return;
+        // даль красится в цвет неба, дальность не меняется
+        if (fog == null || !World.fogActive() || fog.environmentalEnd < 100) return;
         int c = World.fogColor();
         fog.color.set((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, fog.color.w);
-        // в воде, лаве и при слепоте дальность не трогаем, чтобы не давать преимущества
-        if (fog.environmentalEnd < 100) return;
-        fog.environmentalStart = World.fogStart();
-        fog.environmentalEnd = World.fogEnd();
-        fog.skyEnd = Math.min(fog.skyEnd, World.fogEnd() * 2);
     }
 }

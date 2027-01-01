@@ -50,6 +50,7 @@ final class Shapes {
         Vec3 me = player.getPosition(partial);
         // всё собирается в список четырёхугольников и отправляется одним вызовом
         var mesh = new Mesh(camera);
+        Extra.shapes(mesh, partial);
 
         float life = S.f("3d.time") * 1000;
         bursts.removeIf(b -> now - b.start() > life);
@@ -127,7 +128,7 @@ final class Shapes {
 
     private record Vertex(float x, float y, float z, int color) {}
 
-    private static final class Mesh {
+    static final class Mesh {
         final List<Vertex> vertices = new ArrayList<>();
         private final Vec3 camera;
         private final int alpha = S.i("3d.alpha");

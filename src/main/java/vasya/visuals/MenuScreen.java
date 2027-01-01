@@ -20,10 +20,11 @@ final class MenuScreen extends Screen {
 
     // помнит место между открытиями
     private static int category;
-    private static S.Module opened;
+    static S.Module opened;
 
     private final Map<Object, Float> anim = new HashMap<>();
-    private boolean mouseDown, leftClick, rightClick, editing, flipped;
+    private boolean mouseDown, leftClick, rightClick, flipped;
+    boolean editing;
     private int dragging = -1, grabX, grabY;
     private S.Opt sliding;
     private float scroll, slide;
@@ -48,6 +49,11 @@ final class MenuScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        content(g, mouseX, mouseY, delta);
+        Extra.overlay(this, g);
+    }
+
+    private void content(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         long now = System.currentTimeMillis();
         dt = Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
@@ -334,6 +340,7 @@ final class MenuScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (Extra.wheel(this, x, y, vertical)) return true;
         scroll -= (float) vertical * 20;
         return true;
     }

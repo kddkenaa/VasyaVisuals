@@ -56,6 +56,7 @@ final class Hud {
     }
 
     static void draw(GuiGraphicsExtractor g, DeltaTracker delta) {
+        Extra.hud(g);
         var client = Minecraft.getInstance();
         var player = client.player;
         if (player == null) return;
@@ -94,7 +95,7 @@ final class Hud {
         if (Config.enabled[Config.LIST]) list(g, client);
         if (Config.enabled[Config.KEYS]) keys(g, client, dt);
         if (Config.enabled[Config.TARGET]) target(g, client, now, dt);
-        if (Config.enabled[Config.HITMARKER]) hitmarker(g, now);
+        if (Config.enabled[Config.HITMARKER]) Extra.hitmarker(g);
         if (Config.enabled[Config.EFFECTS]) effects(g, client);
         if (Config.enabled[Config.COMPASS]) compass(g, client);
         if (Config.enabled[Config.CPS]) cps(g, client, now);
@@ -181,24 +182,6 @@ final class Hud {
 
     private static float fraction(LivingEntity entity) {
         return Math.clamp(entity.getHealth() / entity.getMaxHealth(), 0f, 1f);
-    }
-
-    private static void hitmarker(GuiGraphicsExtractor g, long now) {
-        long age = now - lastHit;
-        float time = S.f("mark.time");
-        if (age > time) return;
-        float left = 1 - age / time;
-        int color = (int) (left * 255) << 24 | Config.color(0);
-        int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
-        int gap = S.i("mark.gap") + (int) ((1 - left) * 5);
-        for (int i = 0; i < S.i("mark.size"); i++) {
-            for (int sx = -1; sx <= 1; sx += 2) {
-                for (int sy = -1; sy <= 1; sy += 2) {
-                    int x = cx + sx * (gap + i), y = cy + sy * (gap + i);
-                    g.fill(x, y, x + 1, y + 1, color);
-                }
-            }
-        }
     }
 
     private static void effects(GuiGraphicsExtractor g, Minecraft client) {

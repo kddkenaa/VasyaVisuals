@@ -181,6 +181,7 @@ final class Effects {
     }
 
     private static void burstKill(double x, double y, double z) {
+        Extra.kill(x, y, z);
         if (S.on("kill.beam")) Shapes.kill(x, y, z);
         int style = S.on("kill.particles") ? S.i("kill.style") : -1;
         double radius = S.f("kill.radius");
@@ -256,6 +257,7 @@ final class Effects {
     }
 
     static void hit(Entity entity) {
+        Extra.hit(entity);
         if (entity instanceof LivingEntity living) {
             lastVictim = living;
             lastVictimTick = ticks;
