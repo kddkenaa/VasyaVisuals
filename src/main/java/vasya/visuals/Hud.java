@@ -14,6 +14,12 @@ import java.util.Locale;
 
 final class Hud {
     static long lastHit;
+    static boolean editing;
+
+    /** Где каждый элемент нарисован в последнем кадре: x, y, ширина, высота. */
+    static final int[][] bounds = new int[Config.NAMES.length][4];
+    private static final List<Long> clicks = new ArrayList<>();
+    private static boolean attackWasDown;
 
     private static LivingEntity shown;
     private static long seen;
@@ -32,6 +38,22 @@ final class Hud {
         return recent && shown.isAlive() && !shown.isInvisible() && shown.level() == client.level ? shown : null;
     }
 
+    /** Переводит сохранённую позицию в пиксели и запоминает рамку элемента. */
+    private static int[] at(GuiGraphicsExtractor g, int id, int w, int h) {
+        int[] box = bounds[id];
+        float scale = S.f("scale." + id);
+        int sw = (int) (w * scale), sh = (int) (h * scale);
+        box[0] = (int) (Config.posX[id] * Math.max(0, g.guiWidth() - sw));
+        box[1] = (int) (Config.posY[id] * Math.max(0, g.guiHeight() - sh));
+        box[2] = sw;
+        box[3] = sh;
+        // дальше элемент рисуется от своего угла; после рисования нужен popMatrix
+        g.pose().pushMatrix();
+        g.pose().translate(box[0], box[1]);
+        g.pose().scale(scale, scale);
+        return new int[]{0, 0, w, h};
+    }
+
     static void draw(GuiGraphicsExtractor g, DeltaTracker delta) {
         var client = Minecraft.getInstance();
         var player = client.player;
@@ -39,13 +61,16 @@ final class Hud {
         long now = System.currentTimeMillis();
         float dt = Math.min((now - lastFrame) / 1000f, 0.1f);
         lastFrame = now;
+        for (int[] box : bounds) box[2] = 0;
 
         if (Config.enabled[Config.WATERMARK]) {
             var info = client.getConnection() == null ? null : client.getConnection().getPlayerInfo(player.getUUID());
             String text = client.getFps() + " fps   " + (info == null ? 0 : info.getLatency()) + " ms";
             int w = client.font.width(text) + 14;
-            Draw.panel(g, 6, 6, w, 18);
-            g.text(client.font, text, 13, 12, 0xFFFFFFFF, true);
+            int[] b = at(g, Config.WATERMARK, w, 18);
+            Draw.panel(g, b[0], b[1], w, 18);
+            g.text(client.font, text, b[0] + 7, b[1] + 5, 0xFFFFFFFF, true);
+            g.pose().popMatrix();
         }
 
         if (Config.enabled[Config.INFO]) {
@@ -53,16 +78,22 @@ final class Hud {
             var motion = player.getDeltaMovement();
             String speed = String.format(Locale.ROOT, "%.1f блок/с", Math.hypot(motion.x, motion.z) * 20);
             int w = Math.max(client.font.width(xyz), client.font.width(speed)) + 14;
-            int y = g.guiHeight() - 38;
-            Draw.panel(g, 6, y, w, 30);
-            g.text(client.font, xyz, 13, y + 7, 0xFFFFFFFF, true);
-            g.text(client.font, speed, 13, y + 18, 0xFF000000 | Config.color(0.2f), true);
+            int[] b = at(g, Config.INFO, w, 30);
+            int y = b[1];
+            Draw.panel(g, b[0], y, w, 30);
+            g.text(client.font, xyz, b[0] + 7, y + 7, 0xFFFFFFFF, true);
+            g.text(client.font, speed, b[0] + 7, y + 18, 0xFF000000 | Config.color(0.2f), true);
+            g.pose().popMatrix();
         }
 
         if (Config.enabled[Config.LIST]) list(g, client);
         if (Config.enabled[Config.KEYS]) keys(g, client, dt);
         if (Config.enabled[Config.TARGET]) target(g, client, now, dt);
         if (Config.enabled[Config.HITMARKER]) hitmarker(g, now);
+        if (Config.enabled[Config.EFFECTS]) effects(g, client);
+        if (Config.enabled[Config.COMPASS]) compass(g, client);
+        if (Config.enabled[Config.CPS]) cps(g, client, now);
+        if (Config.enabled[Config.KILL] && S.on("kill.text")) killBanner(g, client, now);
     }
 
     private static void list(GuiGraphicsExtractor g, Minecraft client) {
@@ -71,22 +102,27 @@ final class Hud {
             if (i != Config.LIST && Config.enabled[i]) names.add(Config.NAMES[i]);
         }
         names.sort(Comparator.comparingInt((String s) -> client.font.width(s)).reversed());
-        int y = 6;
+        if (names.isEmpty()) return;
+        int widest = client.font.width(names.get(0)) + 11;
+        int[] b = at(g, Config.LIST, widest, names.size() * 12);
+        int y = b[1];
         for (String name : names) {
             int w = client.font.width(name) + 10;
-            int x = g.guiWidth() - w - 6;
+            int x = b[0] + widest - 1 - w;
             int color = 0xFFE8E8EE;
             g.fill(x + w, y + 2, x + w + 1, y + 10, 0xFF000000 | Config.color(0));
             g.text(client.font, name, x + 5, y + 2, color, true);
             y += 12;
         }
+        g.pose().popMatrix();
     }
 
     private static void keys(GuiGraphicsExtractor g, Minecraft client, float dt) {
         var o = client.options;
         KeyMapping[] keys = {o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump};
         String[] labels = {"W", "A", "S", "D", "———"};
-        int x = g.guiWidth() - 72, y = g.guiHeight() - 72;
+        int[] b = at(g, Config.KEYS, 64, 64);
+        int x = b[0], y = b[1];
         int[][] box = {{22, 0, 20}, {0, 22, 20}, {22, 22, 20}, {44, 22, 20}, {0, 44, 64}};
         for (int i = 0; i < keys.length; i++) {
             float goal = keys[i].isDown() ? 1 : 0;
@@ -97,6 +133,7 @@ final class Hud {
             if (alpha > 4) Draw.round(g, bx, by, w, 20, alpha << 24 | 0xFFFFFF);
             g.centeredText(client.font, labels[i], bx + w / 2, by + 6, 0xFFFFFFFF);
         }
+        g.pose().popMatrix();
     }
 
     private static void target(GuiGraphicsExtractor g, Minecraft client, long now, float dt) {
@@ -105,6 +142,14 @@ final class Hud {
             if (living != shown) healthBar = fraction(living);
             shown = living;
             seen = now;
+        }
+        if (editing) {
+            int[] b = at(g, Config.TARGET, 120, 32);
+            Draw.panel(g, b[0], b[1], 120, 32);
+            g.text(client.font, "Панель цели", b[0] + 8, b[1] + 8, 0xFFFFFFFF, true);
+            Draw.gradient(g, b[0] + 8, b[1] + 23, 80, 2);
+            g.pose().popMatrix();
+            return;
         }
         boolean visible = shown != null && now - seen < 1200 && shown.isAlive() && !shown.isInvisible();
         targetAlpha += ((visible ? 1 : 0) - targetAlpha) * Math.min(1, dt * 10);
@@ -115,15 +160,17 @@ final class Hud {
         // ширина с запасом под имя и здоровье в одной строке
         String health = String.format(Locale.ROOT, "%.1f HP", shown.getHealth());
         int w = Math.max(120, client.font.width(name) + 70);
-        // панель выезжает справа от прицела
-        int x = g.guiWidth() / 2 + 14 + (int) ((1 - targetAlpha) * 30);
-        int y = g.guiHeight() / 2 + 12;
+        // панель плавно выезжает на своё место
+        int[] b = at(g, Config.TARGET, w, 32);
+        int x = b[0] + (int) ((1 - targetAlpha) * 30);
+        int y = b[1];
         Draw.panel(g, x, y, w, 32);
         g.text(client.font, name, x + 8, y + 8, 0xFFFFFFFF, true);
         g.text(client.font, health, x + w - 8 - client.font.width(health), y + 8, 0xFFB8B8C8, true);
         g.fill(x + 8, y + 23, x + w - 8, y + 25, 0x40FFFFFF);
         int bar = (int) ((w - 16) * healthBar);
         if (bar > 0) Draw.gradient(g, x + 8, y + 23, bar, 2);
+        g.pose().popMatrix();
     }
 
     private static float fraction(LivingEntity entity) {
@@ -132,12 +179,13 @@ final class Hud {
 
     private static void hitmarker(GuiGraphicsExtractor g, long now) {
         long age = now - lastHit;
-        if (age > 250) return;
-        float left = 1 - age / 250f;
+        float time = S.f("mark.time");
+        if (age > time) return;
+        float left = 1 - age / time;
         int color = (int) (left * 255) << 24 | Config.color(0);
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
-        int gap = 4 + (int) ((1 - left) * 5);
-        for (int i = 0; i < 4; i++) {
+        int gap = S.i("mark.gap") + (int) ((1 - left) * 5);
+        for (int i = 0; i < S.i("mark.size"); i++) {
             for (int sx = -1; sx <= 1; sx += 2) {
                 for (int sy = -1; sy <= 1; sy += 2) {
                     int x = cx + sx * (gap + i), y = cy + sy * (gap + i);
@@ -145,5 +193,71 @@ final class Hud {
                 }
             }
         }
+    }
+
+    private static void effects(GuiGraphicsExtractor g, Minecraft client) {
+        List<String> lines = new ArrayList<>();
+        for (var effect : client.player.getActiveEffects()) {
+            int seconds = effect.getDuration() / 20;
+            String time = effect.isInfiniteDuration() ? "∞" : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+            String level = effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "";
+            lines.add(effect.getEffect().value().getDisplayName().getString() + level + "  " + time);
+        }
+        if (lines.isEmpty() && editing) lines.add("Эффекты зелий");
+        if (lines.isEmpty()) return;
+        int w = 14;
+        for (String line : lines) w = Math.max(w, client.font.width(line) + 14);
+        int[] b = at(g, Config.EFFECTS, w, lines.size() * 11 + 8);
+        Draw.panel(g, b[0], b[1], w, b[3]);
+        int y = b[1] + 5;
+        for (String line : lines) {
+            g.text(client.font, line, b[0] + 7, y, 0xFFFFFFFF, true);
+            y += 11;
+        }
+        g.pose().popMatrix();
+    }
+
+    private static void compass(GuiGraphicsExtractor g, Minecraft client) {
+        int[] b = at(g, Config.COMPASS, 160, 18);
+        Draw.panel(g, b[0], b[1], 160, 18);
+        float yaw = client.player.getYRot();
+        String[] sides = {"Ю", "ЮЗ", "З", "СЗ", "С", "СВ", "В", "ЮВ"};
+        for (int i = 0; i < sides.length; i++) {
+            // разница между стороной света и взглядом в пределах -180..180
+            float diff = ((i * 45 - yaw) % 360 + 540) % 360 - 180;
+            if (Math.abs(diff) > 70) continue;
+            g.centeredText(client.font, sides[i], b[0] + 80 + (int) diff, b[1] + 5, 0xFFFFFFFF);
+        }
+        g.fill(b[0] + 80, b[1] + 15, b[0] + 81, b[1] + 18, 0xFF000000 | Config.color(0));
+        g.pose().popMatrix();
+    }
+
+    private static void cps(GuiGraphicsExtractor g, Minecraft client, long now) {
+        // считается по кадрам, поэтому очень быстрые клики при низком FPS могут теряться
+        boolean down = client.options.keyAttack.isDown();
+        if (down && !attackWasDown) clicks.add(now);
+        attackWasDown = down;
+        clicks.removeIf(time -> now - time > 1000);
+        String text = clicks.size() + " CPS";
+        int w = client.font.width(text) + 14;
+        int[] b = at(g, Config.CPS, w, 18);
+        Draw.panel(g, b[0], b[1], w, 18);
+        g.text(client.font, text, b[0] + 7, b[1] + 5, 0xFFFFFFFF, true);
+        g.pose().popMatrix();
+    }
+
+    private static void killBanner(GuiGraphicsExtractor g, Minecraft client, long now) {
+        long age = now - Effects.killTime;
+        if (age > 1800) return;
+        float pop = 1 + Math.max(0, 1 - age / 200f) * 0.8f;
+        int alpha = (int) (255 * Math.min(1, (1800 - age) / 400f));
+        if (alpha < 8) return;
+        String text = Effects.streak > 1 ? "СЕРИЯ x" + Effects.streak : "УБИЙСТВО";
+        g.pose().pushMatrix();
+        g.pose().translate(g.guiWidth() / 2f, g.guiHeight() * 0.3f);
+        g.pose().scale(2 * pop, 2 * pop);
+        g.centeredText(client.font, text, 0, -4, alpha << 24 | Config.color(0));
+        g.centeredText(client.font, Effects.victim, 0, 7, alpha << 24 | 0xFFFFFF);
+        g.pose().popMatrix();
     }
 }

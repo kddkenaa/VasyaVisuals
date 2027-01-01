@@ -22,7 +22,7 @@ final class Draw {
 
     /** Тонкая полупрозрачная панель с маленькой цветной чертой слева. */
     static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        round(g, x, y, w, h, 0x70000000);
+        round(g, x, y, w, h, S.i("ui.alpha") << 24);
         g.fill(x, y + 5, x + 1, y + h - 5, 0xFF000000 | Config.color(0));
     }
 }
