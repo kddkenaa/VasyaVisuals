@@ -229,7 +229,7 @@ final class Hud {
         if (age > 600) return;
         int alpha = (int) (S.i("3d.flash") * (1 - age / 600f));
         if (alpha < 5) return;
-        int edge = alpha << 24 | S.rgb("3d", 0), clear = edge & 0xFFFFFF;
+        int edge = alpha << 24 | S.rgb("neon", 0), clear = edge & 0xFFFFFF;
         int w = g.guiWidth(), h = g.guiHeight(), size = h / 4;
         g.fillGradient(0, 0, w, size, edge, clear);
         g.fillGradient(0, h - size, w, h, clear, edge);

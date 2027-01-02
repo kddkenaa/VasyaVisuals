@@ -3,6 +3,7 @@ package vasya.visuals;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
@@ -17,6 +18,15 @@ final class Cosmetics {
     private static final String[] STEPS = {"ступни", "лапки", "точки", "звёздочки", "сердечки"};
 
     private record Mark(Vec3 pos, double yaw, long start) {}
+
+    /** Настройки, которые видят другие игроки с этим модом. */
+    static final List<String> SHARED = List.of(
+            "wings.on", "wings.kind", "wings.size", "wings.speed", "wings.open", "wings.y", "wings.alpha",
+            "wings.mode", "wings.r", "wings.g", "wings.b",
+            "halo.on", "halo.style", "halo.size", "halo.y", "halo.spin", "halo.bob", "halo.alpha",
+            "halo.mode", "halo.r", "halo.g", "halo.b",
+            "orbit.on", "orbit.radius", "orbit.speed", "orbit.count", "orbit.tail", "orbit.dot",
+            "neon.mode", "neon.r", "neon.g", "neon.b");
 
     private static final List<Mark> ripples = new ArrayList<>();
     private static final List<Mark> steps = new ArrayList<>();
@@ -149,7 +159,28 @@ final class Cosmetics {
             }
         }
 
-        if (client.options.getCameraType().isFirstPerson() || player.isInvisible()) return;
+        if (!client.options.getCameraType().isFirstPerson()) wear(mesh, player, partial, now);
+        // манекен носит мою косметику, чтобы можно было рассмотреть
+        if (Fake.body() != null) wear(mesh, Fake.body(), partial, now);
+        for (var other : client.level.players()) {
+            var looks = Sync.OTHERS.get(other.getUUID());
+            if (other == player || looks == null || other.distanceToSqr(player) > 64 * 64) continue;
+            // на время отрисовки подставляем настройки другого игрока
+            var mine = new java.util.HashMap<String, Float>();
+            for (String key : SHARED) {
+                mine.put(key, S.f(key));
+                S.set(key, looks.getOrDefault(key, S.ALL.get(key).def));
+            }
+            wear(mesh, other, partial, now);
+            mine.forEach(S::set);
+        }
+    }
+
+    private static void wear(Shapes.Mesh mesh, Player player, float partial, long now) {
+        if (player.isInvisible()) return;
+        if (S.on("orbit.on")) {
+            Neon.orbit(player.getPosition(partial), player.getBbHeight(), "orbit", S.f("orbit.radius"), now);
+        }
         if (S.on("wings.on") && !player.isFallFlying() && !player.isVisuallySwimming()) {
             double yaw = Math.toRadians(Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
             Vec3 back = new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
@@ -271,7 +302,7 @@ final class Cosmetics {
                                 int color, int skip) {
         for (int i = 0; i < points; i++) {
             double a = turn + Math.PI * 2 * i * skip / points, b = turn + Math.PI * 2 * (i + 1) * skip / points;
-            mesh.tint(around(c, a, r - wide), around(c, a, r + wide), around(c, b, r + wide), around(c, b, r - wide), color);
+            Neon.stroke(around(c, a, r), around(c, b, r), wide * 0.6, (color >>> 24) / 190f, 0);
         }
     }
 
@@ -408,8 +439,7 @@ final class Cosmetics {
             default -> {
                 for (int i = 0; i < 48; i++) {
                     Vec3 a = p(c, i * tau / 48, r, 0), b = p(c, (i + 1) * tau / 48, r, 0);
-                    ribbon(mesh, a, b, 0.018, i / 96f, 1);
-                    ribbon(mesh, a, b, 0.045, i / 96f, 0.22);
+                    Neon.stroke(a, b, 0.018, S.i("halo.alpha") / 255f, i / 96f);
                 }
             }
         }

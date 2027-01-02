@@ -4,8 +4,8 @@
   "version": "${version}",
   "name": "VasyaVisuals",
   "description": "HUD, viewmodel, прицел, подсветка блока, эффекты. Меню: правый Shift.",
-  "environment": "client",
+  "environment": "*",
   "mixins": ["vasyavisuals.mixins.json"],
-  "entrypoints": { "client": ["vasya.visuals.VasyaVisuals"] },
+  "entrypoints": { "main": ["vasya.visuals.Net"], "client": ["vasya.visuals.VasyaVisuals"] },
   "depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
 }

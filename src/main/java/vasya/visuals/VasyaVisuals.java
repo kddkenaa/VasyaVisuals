@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionResult;
@@ -23,6 +24,7 @@ public class VasyaVisuals implements ClientModInitializer {
     public void onInitializeClient() {
         Config.load();
         Marks.load();
+        Sync.setup();
 
         // команда нужна для кнопки "Поставить метку" в чате
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> dispatcher.register(
@@ -64,12 +66,22 @@ public class VasyaVisuals implements ClientModInitializer {
             World.tick(client);
             Marks.tick(client);
             Cosmetics.tick(client);
+            Fake.tick(client);
+            Sync.tick(client);
         });
+
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
+                level.isClientSide() && Fake.is(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide()) {
                 Sounds.attack(entity);
                 Effects.hit(entity);
+                if (Fake.is(entity)) {
+                    Fake.attacked();
+                    // FAIL: удар по манекену не уходит на сервер
+                    return InteractionResult.FAIL;
+                }
             }
             return InteractionResult.PASS;
         });

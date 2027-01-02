@@ -4,19 +4,11 @@ import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.fog.FogData;
-import net.minecraft.core.particles.*;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class Extra {
-    private record Fx(Vec3 pos, long start, boolean kill) {}
-    private static final List<Fx> FX = new ArrayList<>();
-    private static final Random RND = new Random();
-    private static long screenKill;
-    private static int shownStyle = -1;
-
     private static S.Module find(int feature) {
         for (S.Module m : S.MODULES) if (m.feature == feature) return m;
         return null;
@@ -37,19 +29,6 @@ public final class Extra {
         S.num("mark.thick", "Толщина", 1, 0.25f, 4, 0.25f);
         S.flag("mark.pop", "Анимация разлёта", true);
         S.color("mark", 0);
-
-        into(Config.KILL, "Дополнительно");
-        S.pick("kill.extra", "Эффект в мире", 0, "нет", "сердца", "души", "сакура", "снежный взрыв", "фейерверк",
-                "молнии", "ноты", "портал", "торнадо огня");
-        S.pick("kill.shape", "3D фигура", 0, "нет", "тройная волна", "звезда", "клетка", "спираль вверх", "купол");
-        S.pick("kill.screen", "На экране", 0, "нет", "вспышка", "рамка", "конфетти", "лучи", "кольцо");
-
-        into(Config.BURST, "Дополнительно");
-        S.pick("hit.extra", "Частицы удара", 0, "нет", "криты", "чары", "сердца", "молнии", "ноты", "снег", "сакура", "души");
-        S.pick("hit.shape", "3D фигура", 0, "нет", "волна", "звезда", "крест", "клетка", "купол");
-
-        into(Config.ESP, "Фигура при наведении");
-        S.pick("target.shape", "Фигура", 0, "нет", "ромб над головой", "корона", "орбиты", "спираль", "клетка", "звезда под ногами", "двойное кольцо");
 
         into(Config.SKY, "Даль и пресеты");
         S.num("sky.haze", "Светлота дали", 0.25f, 0, 1, 0.05f);
@@ -226,39 +205,6 @@ public final class Extra {
         if (Sky.active() && System.currentTimeMillis() - Sky.switched < 2000) {
             g.centeredText(Minecraft.getInstance().font, "Sky  " + Sky.name(), g.guiWidth() / 2, 24, 0xFFFFFFFF);
         }
-        boolean preview = previewing(Config.KILL);
-        int style = S.i("kill.screen");
-        // в меню эффект показывается один раз, когда выбрали другой вариант
-        if (preview && shownStyle >= 0 && style != shownStyle) screenKill = System.currentTimeMillis();
-        shownStyle = preview ? style : -1;
-        long age = System.currentTimeMillis() - screenKill;
-        if (style == 0 || age < 0 || age >= 900 || !preview && !Config.enabled[Config.KILL]) return;
-        float t = age / 900f, fade = 1 - t;
-        int rgb = Config.color(0) & 0xFFFFFF, w = g.guiWidth(), h = g.guiHeight();
-        switch (style) {
-            case 1 -> g.fill(0, 0, w, h, (int) (fade * fade * 90) << 24 | rgb);
-            case 2 -> {
-                int c = (int) (fade * 220) << 24 | rgb, b = 3;
-                g.fill(0, 0, w, b, c); g.fill(0, h - b, w, h, c);
-                g.fill(0, b, b, h - b, c); g.fill(w - b, b, w, h - b, c);
-            }
-            case 3 -> {
-                Random r = new Random(screenKill);
-                for (int i = 0; i < 90; i++) {
-                    int x = r.nextInt(w), y = (int) (-r.nextInt(h / 2 + 1) + t * h * (0.8f + r.nextFloat()));
-                    int c = java.awt.Color.HSBtoRGB(r.nextFloat(), 0.7f, 1) & 0xFFFFFF;
-                    g.fill(x, y, x + 2, y + 4, (int) (fade * 255) << 24 | c);
-                }
-            }
-            default -> {
-                open(g);
-                g.pose().scale(0.25f, 0.25f);
-                int c = (int) (fade * 200) << 24 | rgb;
-                if (style == 4) for (int i = 0; i < 16; i++) polar(g, Math.PI / 8 * i, 20 + t * 60, 40 + t * 90, 1, c);
-                else ring(g, 12 + t * 70, 1.5f, c, 1);
-                g.pose().popMatrix();
-            }
-        }
     }
 
     static void overlay(MenuScreen screen, GuiGraphicsExtractor g) {
@@ -327,168 +273,5 @@ public final class Extra {
             break;
         }
         return true;
-    }
-
-    private static void spawn(ParticleOptions p, double x, double y, double z, double vx, double vy, double vz) {
-        Minecraft.getInstance().particleEngine.createParticle(p, x, y, z, vx, vy, vz);
-    }
-    private static void cloud(ParticleOptions p, double x, double y, double z, int n, double spread, double speed) {
-        for (int i = 0; i < n; i++)
-            spawn(p, x + RND.nextGaussian() * spread, y + RND.nextGaussian() * spread, z + RND.nextGaussian() * spread,
-                    RND.nextGaussian() * speed, RND.nextGaussian() * speed, RND.nextGaussian() * speed);
-    }
-
-    static void hit(Entity e) {
-        try {
-            if (!Config.enabled[Config.BURST]) return;
-            double x = e.getX(), y = e.getY() + e.getBbHeight() / 2, z = e.getZ();
-            if (S.i("hit.shape") > 0) FX.add(new Fx(new Vec3(x, y, z), System.currentTimeMillis(), false));
-            switch (S.i("hit.extra")) {
-                case 1 -> cloud(ParticleTypes.CRIT, x, y, z, 20, 0.2, 0.4);
-                case 2 -> cloud(ParticleTypes.ENCHANTED_HIT, x, y, z, 24, 0.2, 0.4);
-                case 3 -> cloud(ParticleTypes.HEART, x, y, z, 6, 0.4, 0);
-                case 4 -> cloud(ParticleTypes.ELECTRIC_SPARK, x, y, z, 24, 0.3, 0.3);
-                case 5 -> cloud(ParticleTypes.NOTE, x, y, z, 8, 0.4, 0.5);
-                case 6 -> cloud(ParticleTypes.SNOWFLAKE, x, y, z, 24, 0.3, 0.08);
-                case 7 -> cloud(ParticleTypes.CHERRY_LEAVES, x, y, z, 20, 0.5, 0.1);
-                case 8 -> cloud(ParticleTypes.SOUL, x, y, z, 10, 0.3, 0.05);
-                default -> {}
-            }
-        } catch (Throwable error) {
-            error.printStackTrace();
-        }
-    }
-
-    static void kill(double x, double y, double z) {
-        try {
-            screenKill = System.currentTimeMillis();
-            if (S.i("kill.shape") > 0) FX.add(new Fx(new Vec3(x, y + 1, z), screenKill, true));
-            switch (S.i("kill.extra")) {
-                case 1 -> cloud(ParticleTypes.HEART, x, y + 1, z, 20, 0.7, 0);
-                case 2 -> cloud(ParticleTypes.SOUL, x, y + 1, z, 30, 0.5, 0.08);
-                case 3 -> cloud(ParticleTypes.CHERRY_LEAVES, x, y + 2, z, 60, 0.9, 0.1);
-                case 4 -> cloud(ParticleTypes.SNOWFLAKE, x, y + 1, z, 80, 0.3, 0.2);
-                case 5 -> cloud(ParticleTypes.FIREWORK, x, y + 2, z, 80, 0.1, 0.22);
-                case 6 -> cloud(ParticleTypes.ELECTRIC_SPARK, x, y + 1, z, 70, 0.6, 0.5);
-                case 7 -> cloud(ParticleTypes.NOTE, x, y + 1.5, z, 24, 0.8, 0.5);
-                case 8 -> cloud(ParticleTypes.PORTAL, x, y + 1, z, 100, 0.3, 0.9);
-                case 9 -> {
-                    for (int i = 0; i < 90; i++) {
-                        double a = i * 0.45, r = 0.2 + i * 0.012;
-                        spawn(ParticleTypes.FLAME, x + Math.cos(a) * r, y + i * 0.035, z + Math.sin(a) * r,
-                                -Math.sin(a) * 0.06, 0.02, Math.cos(a) * 0.06);
-                    }
-                }
-                default -> {}
-            }
-        } catch (Throwable error) {
-            error.printStackTrace();
-        }
-    }
-
-    private static void beam(Shapes.Mesh m, Vec3 a, Vec3 b, double w, float alpha) {
-        m.quad(a.add(0, -w, 0), alpha, a.add(0, w, 0), alpha, b.add(0, w, 0), alpha, b.add(0, -w, 0), alpha, 0);
-        m.quad(a.add(-w, 0, 0), alpha, a.add(w, 0, 0), alpha, b.add(w, 0, 0), alpha, b.add(-w, 0, 0), alpha, 0);
-    }
-    private static Vec3 at(Vec3 c, double angle, double r, double y) {
-        return c.add(Math.cos(angle) * r, y, Math.sin(angle) * r);
-    }
-    private static void circle(Shapes.Mesh m, Vec3 c, double r, double y, float alpha) {
-        for (int i = 0; i < 32; i++)
-            beam(m, at(c, i * Math.PI / 16, r, y), at(c, (i + 1) * Math.PI / 16, r, y), 0.015, alpha);
-    }
-    private static void star(Shapes.Mesh m, Vec3 c, double r, double turn, float alpha) {
-        for (int i = 0; i < 5; i++)
-            beam(m, at(c, turn + i * Math.PI * 0.8, r, 0), at(c, turn + (i + 1) * Math.PI * 0.8, r, 0), 0.02, alpha);
-    }
-    private static void cage(Shapes.Mesh m, Vec3 c, double r, double h, double turn, float alpha) {
-        for (int i = 0; i < 4; i++) {
-            double a = turn + i * Math.PI / 2, b = a + Math.PI / 2;
-            beam(m, at(c, a, r, 0), at(c, b, r, 0), 0.015, alpha);
-            beam(m, at(c, a, r, h), at(c, b, r, h), 0.015, alpha);
-            beam(m, at(c, a, r, 0), at(c, a, r, h), 0.015, alpha);
-        }
-    }
-    private static void dome(Shapes.Mesh m, Vec3 c, double r, float alpha) {
-        for (int i = 0; i < 5; i++) {
-            double lat = i * Math.PI / 10;
-            circle(m, c, Math.cos(lat) * r, Math.sin(lat) * r, alpha);
-        }
-    }
-    private static void spiral(Shapes.Mesh m, Vec3 c, double r, double h, double turn, float alpha) {
-        for (int i = 0; i < 60; i++)
-            beam(m, at(c, turn + i * 0.3, r, h * i / 60), at(c, turn + (i + 1) * 0.3, r, h * (i + 1) / 60), 0.02, alpha);
-    }
-
-    static void shapes(Shapes.Mesh m, float partial) {
-        long now = System.currentTimeMillis();
-        float life = S.f("3d.time") * 1000;
-        FX.removeIf(f -> now - f.start() >= life);
-        for (Fx f : FX) {
-            float t = (now - f.start()) / life, a = 1 - t;
-            Vec3 p = f.pos();
-            double r = (0.3 + t * 1.5) * (f.kill() ? 1.8 : 1);
-            if (f.kill()) {
-                switch (S.i("kill.shape")) {
-                    case 1 -> { for (int i = 0; i < 3; i++) circle(m, p, r * (1 + i * 0.5), -0.9, a / (i + 1)); }
-                    case 2 -> star(m, p, r, t * 4, a);
-                    case 3 -> cage(m, p.add(0, -1, 0), 0.7 + t, 2.2, t * 3, a);
-                    case 4 -> spiral(m, p.add(0, -1, 0), 0.9, 3.5 * Math.min(1, t * 2), t * 6, a);
-                    case 5 -> dome(m, p.add(0, -1, 0), r, a);
-                    default -> {}
-                }
-            } else {
-                switch (S.i("hit.shape")) {
-                    case 1 -> circle(m, p, r, 0, a);
-                    case 2 -> star(m, p, r, t * 3, a);
-                    case 3 -> {
-                        for (int i = 0; i < 4; i++) {
-                            double ang = i * Math.PI / 2 + Math.PI / 4;
-                            beam(m, at(p, ang, r * 0.4, 0), at(p, ang, r, 0), 0.025, a);
-                        }
-                    }
-                    case 4 -> cage(m, p.add(0, -r / 2, 0), r * 0.7, r, t * 3, a);
-                    case 5 -> dome(m, p, r, a);
-                    default -> {}
-                }
-            }
-        }
-
-        if (!Config.enabled[Config.ESP] || S.i("target.shape") == 0) return;
-        LivingEntity e = Hud.currentTarget(Minecraft.getInstance());
-        if (e == null) return;
-        Vec3 p = e.getPosition(partial);
-        double r = e.getBbWidth() * 0.8 + 0.2, h = e.getBbHeight(), turn = now % 100000L / 600.0;
-        switch (S.i("target.shape")) {
-            case 1 -> {
-                Vec3 mid = p.add(0, h + 0.55 + Math.sin(turn) * 0.08, 0);
-                for (int i = 0; i < 4; i++) {
-                    Vec3 s = at(mid, turn + i * Math.PI / 2, 0.22, 0), n = at(mid, turn + (i + 1) * Math.PI / 2, 0.22, 0);
-                    m.quad(mid.add(0, 0.32, 0), 1, s, 0.6f, n, 0.6f, mid.add(0, 0.32, 0), 1, 0);
-                    m.quad(mid.add(0, -0.32, 0), 1, s, 0.6f, n, 0.6f, mid.add(0, -0.32, 0), 1, 0);
-                }
-            }
-            case 2 -> {
-                for (int i = 0; i < 8; i++) {
-                    double a = turn / 2 + i * Math.PI / 4;
-                    Vec3 tip = at(p, a + Math.PI / 8, r * 0.7, h + 0.55);
-                    beam(m, at(p, a, r * 0.7, h + 0.2), tip, 0.02, 1);
-                    beam(m, tip, at(p, a + Math.PI / 4, r * 0.7, h + 0.2), 0.02, 1);
-                }
-                circle(m, p, r * 0.7, h + 0.2, 1);
-            }
-            case 3 -> {
-                for (int k = 0; k < 3; k++) for (int i = 0; i < 10; i++) {
-                    double a = turn * 1.5 + k * Math.PI * 2 / 3 - i * 0.12;
-                    double y = h / 2 + Math.sin(a + k * 2) * h * 0.35;
-                    beam(m, at(p, a, r, y), at(p, a - 0.12, r, y), 0.045 - i * 0.004, 1 - i / 10f);
-                }
-            }
-            case 4 -> spiral(m, p, r, h, turn, 0.8f);
-            case 5 -> cage(m, p, r, h + 0.1, turn / 3, 0.9f);
-            case 6 -> star(m, p.add(0, 0.05, 0), r * 1.6, turn / 2, 1);
-            case 7 -> { circle(m, p, r, 0.05, 1); circle(m, p, r * 1.35, 0.05, 0.6f); }
-            default -> {}
-        }
     }
 }

@@ -100,6 +100,8 @@ final class Config {
             // тема раньше хранилась отдельно
             if (!p.containsKey("o.ui.theme")) S.set("ui.theme", theme);
             theme = S.i("ui.theme");
+            // этих функций больше нет
+            enabled[HAT] = enabled[AMBIENT] = false;
             myPreset = p.getProperty("preset", "");
             panelRight = Boolean.parseBoolean(p.getProperty("panelRight"));
         } catch (IOException | IllegalArgumentException e) {

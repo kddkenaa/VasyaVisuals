@@ -96,7 +96,7 @@ final class S {
     /** NPC без записи в списке игроков считаются мобами. */
     static boolean allowed(String prefix, net.minecraft.world.entity.Entity entity) {
         int mode = i(prefix + ".who");
-        if (mode == 0) return true;
+        if (mode == 0 || Fake.is(entity)) return true;
         var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
         boolean player = entity instanceof net.minecraft.world.entity.player.Player
                 && connection != null && connection.getPlayerInfo(entity.getUUID()) != null;
@@ -208,66 +208,6 @@ final class S {
         hand("r.", "l.", "Правая рука", "Основной предмет");
         hand("l.", "r.", "Левая рука", "Щит, тотем и т.п.");
 
-        module(FX, "Убийство", "Эффект при победе", Config.KILL, null);
-        group("Основное", true);
-        who("kill");
-        pick("kill.sound", "Звук", 1, "нет", "опыт", "уровень", "колокол");
-        num("kill.volume", "Громкость", 0.6f, 0.1f, 1, 0.1f).visible = () -> i("kill.sound") > 0;
-        button("▶ Проверить эффект", Effects::test);
-        group("Частицы", false);
-        flag("kill.particles", "Частицы", true);
-        pick("kill.style", "Форма", 5, "столб", "сфера", "кольца", "спираль", "фонтан", "всё сразу");
-        pick("kill.particle", "Вид", 0, "искры", "тотем", "огонь", "огонь душ", "сердечки", "пыль темы");
-        num("kill.amount", "Количество", 1, 0.25f, 3, 0.25f);
-        num("kill.radius", "Радиус", 1.2f, 0.4f, 4, 0.1f);
-        num("kill.size", "Размер", 1, 0.3f, 3, 0.1f);
-        group("Столб света", false);
-        flag("kill.beam", "Столб и волна", true);
-        num("3d.beamHeight", "Высота", 6, 2, 20, 0.5f);
-        num("3d.beamWidth", "Ширина", 0.6f, 0.2f, 2, 0.1f);
-        group("Экран", false);
-        flag("kill.text", "Надпись и серия", true);
-        num("3d.flash", "Свечение краёв", 90, 0, 220, 10);
-
-        module(FX, "Удар", "Вспышка при атаке", Config.BURST, null);
-        group("3D кольцо", true);
-        who("hit");
-        flag("3d.hit", "Кольцо при ударе", true);
-        group("Частицы", false);
-        num("hit.count", "Пыль в сфере", 20, 0, 80, 2);
-        num("hit.radius", "Радиус", 0.8f, 0.2f, 2.5f, 0.1f);
-        num("hit.size", "Размер пыли", 0.6f, 0.2f, 2, 0.1f);
-        num("hit.sparks", "Искры", 4, 0, 30, 1);
-
-        module(FX, "Прыжок", "Волна под ногами", Config.JUMP, null);
-        group("Основное", true);
-        pick("3d.jumpMode", "Вид", 1, MODES);
-        num("3d.jumpRadius", "Радиус 3D", 1.8f, 0.5f, 5, 0.1f).visible = () -> i("3d.jumpMode") > 0;
-        group("Частицы", false);
-        num("jump.speed", "Скорость", 0.22f, 0.05f, 0.6f, 0.01f);
-        num("jump.life", "Время (тики)", 8, 3, 20, 1);
-
-        module(FX, "Шлейф", "Лента за спиной", Config.TRAIL, null);
-        group("Основное", true);
-        pick("3d.trailMode", "Вид", 1, MODES);
-        num("3d.trailTime", "Длина (сек)", 0.8f, 0.2f, 3, 0.1f).visible = () -> i("3d.trailMode") > 0;
-        num("3d.trailHeight", "Высота", 0.9f, 0.1f, 1.8f, 0.1f).visible = () -> i("3d.trailMode") > 0;
-        group("Частицы", false);
-        num("trail.size", "Размер", 0.7f, 0.2f, 2, 0.1f);
-        num("trail.radius", "Ширина", 0.35f, 0.1f, 1, 0.05f);
-
-        module(FX, "Шляпа", "Видна от 3-го лица", Config.HAT, null);
-        group("Основное", true);
-        pick("3d.hatMode", "Вид", 1, MODES);
-        num("hat.radius", "Радиус", 0.65f, 0.3f, 1.2f, 0.05f);
-        num("hat.y", "Высота", 0.05f, -0.3f, 0.6f, 0.05f);
-
-        module(FX, "Частицы мира", "Воздух вокруг тебя", Config.AMBIENT, null);
-        group("Основное", true);
-        pick("amb.type", "Вид", 0, "искры", "снег", "лепестки", "огоньки душ");
-        num("amb.count", "Густота", 1, 1, 10, 1);
-        num("amb.radius", "Радиус", 8, 3, 24, 1);
-
         module(COMBAT, "Прицел", "Свой прицел", Config.CROSSHAIR, null);
         group("Форма", true);
         pick("ch.shape", "Форма", 0, "крест", "точка", "круг", "крест+точка", "квадрат", "уголки",
@@ -296,16 +236,6 @@ final class S {
         group("Вид", true);
         who("panel");
         num("scale." + Config.TARGET, "Масштаб", 1, 0.5f, 2.5f, 0.05f);
-
-        module(COMBAT, "Метка цели", "Кольцо вокруг моба", Config.ESP, null);
-        group("3D кольцо", true);
-        who("esp");
-        flag("3d.target", "Кольцо", true);
-        num("3d.targetSpeed", "Скорость", 1, 0.2f, 4, 0.1f);
-        group("Огоньки", false);
-        flag("esp.particles", "Огоньки", false);
-        num("esp.speed", "Скорость", 0.25f, 0.05f, 0.8f, 0.05f);
-        num("esp.size", "Размер", 0.5f, 0.2f, 1.5f, 0.05f);
 
         module(COMBAT, "Мало здоровья", "Красные края экрана", Config.LOWHP, null);
         group("Вид", true);
@@ -372,17 +302,13 @@ final class S {
             }
         }
 
-        module(STYLE, "3D свечение", "Общее для 3D фигур", -1, null);
-        group("Цвет", true);
-        color("3d", 0);
-        num("3d.alpha", "Яркость", 170, 40, 255, 5);
-        num("3d.time", "Время вспышек (сек)", 0.8f, 0.3f, 3, 0.1f);
-
         Extra.setup();
         Sounds.setup();
         Marks.setup();
         Panels.setup();
         Cosmetics.setup();
+        Neon.setup();
+        Fake.setup();
 
         module(HANDS, "Щит", "Не закрывает обзор", -1, null);
         group("Щит", true);
