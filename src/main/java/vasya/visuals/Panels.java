@@ -152,7 +152,7 @@ final class Panels {
         for (var effect : active) {
             int seconds = effect.getDuration() / 20;
             String time = effect.isInfiniteDuration() ? "∞" : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-            String level = effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "";
+            String level = effect.getAmplifier() > 0 ? " " + roman(effect.getAmplifier() + 1) : "";
             String title = name ? effect.getEffect().value().getDisplayName().getString() : "";
             String text = (title + level).isBlank() ? time : (title + level).trim() + "  " + time;
             texts.add(text);
@@ -180,6 +180,17 @@ final class Panels {
             g.text(client.font, texts.get(i), tx, y + 8, ending ? 0xFFFF8A8A : 0xFFFFFFFF, true);
         }
         g.pose().popMatrix();
+    }
+
+    /** Уровень зелья римскими цифрами: 2 → II. */
+    static String roman(int number) {
+        int[] values = {100, 90, 50, 40, 10, 9, 5, 4, 1};
+        String[] signs = {"C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"};
+        var text = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            for (; number >= values[i]; number -= values[i]) text.append(signs[i]);
+        }
+        return text.toString();
     }
 
     // ---------- панель цели ----------

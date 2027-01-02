@@ -288,6 +288,9 @@ final class S {
         flag("cd.percent", "Проценты", false);
         color("cd", 0);
 
+        hudModule(Config.COOLITEMS, "Кд твоих предметов");
+        flag("cil.done", "Вспышка «готово»", true);
+
         module(STYLE, "Цвета темы", "Тема и перелив", -1, null);
         group("Тема", true);
         pick("ui.theme", "Тема", 0, Config.THEME_NAMES);

@@ -97,6 +97,7 @@ final class Hud {
         if (Config.enabled[Config.COMPASS]) compass(g, client);
         if (Config.enabled[Config.CPS]) cps(g, client, now);
         if (Config.enabled[Config.COOLDOWN]) cooldown(g, client);
+        if (Config.enabled[Config.COOLITEMS]) Cooldowns.draw(g, client, delta.getGameTimeDeltaPartialTick(false));
         if (Config.enabled[Config.KILL]) flash(g, now);
         if (Config.enabled[Config.KILL] && S.on("kill.text")) killBanner(g, client, now);
     }
