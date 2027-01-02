@@ -67,6 +67,25 @@ final class Sounds {
         }
     }
 
+    /** Удар по манекену не уходит на сервер, поэтому обычные звуки боя играем сами. */
+    static void fake(Entity target) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        float charge = player.getAttackStrengthScale(0.5f);
+        if (System.currentTimeMillis() - lastCrit < 50) {
+            if (!S.on("crit.mute")) local(SoundEvents.PLAYER_ATTACK_CRIT);
+        } else if (charge > 0.9f) {
+            local(player.isSprinting() ? SoundEvents.PLAYER_ATTACK_KNOCKBACK : SoundEvents.PLAYER_ATTACK_STRONG);
+        } else {
+            local(SoundEvents.PLAYER_ATTACK_WEAK);
+        }
+        local(SoundEvents.PLAYER_HURT);
+    }
+
+    private static void local(SoundEvent sound) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1f, 1f));
+    }
+
     private static void play() {
         SoundEvent sound = CHOICES[S.i("crit.kind")].sound().get();
         // одинаковые звуки разом складываются и звучат громче

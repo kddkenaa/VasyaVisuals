@@ -78,6 +78,7 @@ public class VasyaVisuals implements ClientModInitializer {
                 Sounds.attack(entity);
                 Effects.hit(entity);
                 if (Fake.is(entity)) {
+                    Sounds.fake(entity);
                     Fake.attacked();
                     // FAIL: удар по манекену не уходит на сервер
                     return InteractionResult.FAIL;

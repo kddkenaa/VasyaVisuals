@@ -71,16 +71,11 @@ final class Fake {
         body = null;
     }
 
-    /** Удар по манекену: краснеет, теряет здоровье, на нуле "умирает" и встаёт заново. */
+    /** Удар по манекену: краснеет и играет звук, но здоровье не убывает. */
     static void attacked() {
         if (body == null) return;
         body.hurtDuration = 10;
         body.hurtTime = 10;
-        float left = body.getHealth() - 4;
-        if (left <= 0) {
-            if (Config.enabled[Config.KILL]) Effects.kill(body);
-            left = body.getMaxHealth();
-        }
-        body.setHealth(left);
+        body.setHealth(body.getMaxHealth());
     }
 }

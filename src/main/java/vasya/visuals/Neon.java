@@ -3,6 +3,7 @@ package vasya.visuals;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -115,6 +116,8 @@ final class Neon {
             world = client.level;
             FX.clear();
             TRAIL.clear();
+            LOCKS.clear();
+            lastAim = null;
         }
         begin(target, eye);
         long now = System.currentTimeMillis();
@@ -128,10 +131,7 @@ final class Neon {
             else wave(f.pos(), t);
         }
 
-        if (Config.enabled[Config.ESP]) {
-            LivingEntity aim = Hud.currentTarget(client);
-            if (aim != null) lock(aim, partial, now);
-        }
+        locks(client, partial, now);
         trail(player.getPosition(partial), now);
     }
 
@@ -195,23 +195,26 @@ final class Neon {
         return right(at).cross(at.subtract(camera).normalize());
     }
 
-    /** Круглое пятно света: белое ядро и мягкий цветной ореол. */
-    static void orb(Vec3 c, double size, float alpha, float offset) {
-        double outer = size * 2.6 * S.f("neon.glow");
-        Vec3 x = right(c), y = up(c);
-        fan(c, x, y, outer, color(alpha * 0.55f, offset, 0), color(0, offset, 0));
-        fan(c, x, y, size, color(alpha, offset, 0.9f), color(alpha * 0.5f, offset, 0.35f));
+    private static double[] local(Vec3 p) {
+        return new double[]{p.x - camera.x, p.y - camera.y, p.z - camera.z};
     }
 
-    private static void fan(Vec3 c, Vec3 x, Vec3 y, double r, int center, int edge) {
-        int steps = 12;
-        Vec3 last = c.add(x.scale(r));
-        for (int i = 1; i <= steps; i++) {
-            double a = Math.PI * 2 * i / steps;
-            Vec3 next = c.add(x.scale(Math.cos(a) * r)).add(y.scale(Math.sin(a) * r));
-            quad(c, center, last, edge, next, edge, c, center);
-            last = next;
-        }
+    private static double[] axis(Vec3 v) {
+        return new double[]{v.x, v.y, v.z};
+    }
+
+    private static void emit(double x, double y, double z, int argb) {
+        mesh.raw((float) x, (float) y, (float) z, argb);
+    }
+
+    private static double strength(float alpha) {
+        return alpha * S.i("neon.alpha") / 255.0;
+    }
+
+    /** Огонёк: белое ядро и мягкий цветной ореол. */
+    static void orb(Vec3 c, double size, float alpha, float offset) {
+        Glow.orb(Neon::emit, local(camera.add(c.subtract(camera).scale(0.998))), axis(right(c)), axis(up(c)), size * 0.8, S.f("neon.glow") * 0.55,
+                S.rgb("neon", offset), strength(alpha));
     }
 
     /** Светящийся отрезок: яркая сердцевина и ореол, который гаснет к краям. */
@@ -242,37 +245,78 @@ final class Neon {
 
     // ---------- уголки ----------
 
-    /** Четыре уголка квадрата, повёрнутого к камере: крутятся и "дышат". */
-    private static void corners(Vec3 c, double half, double turn, float alpha) {
+    /** Четыре уголка квадрата, повёрнутого к камере. scatter 0..1 разносит их в стороны. */
+    private static void corners(Vec3 c, double half, double turn, float alpha, double scatter) {
         Vec3 x = right(c), y = up(c);
-        double arm = half * 0.5, width = half * 0.11;
+        double reach = half * (1 + 1.5 * scatter);
         for (int i = 0; i < 4; i++) {
-            double a = turn + i * Math.PI / 2;
+            double a = turn + scatter * 1.6 + i * Math.PI / 2;
             Vec3 u = x.scale(Math.cos(a)).add(y.scale(Math.sin(a)));
             Vec3 v = x.scale(-Math.sin(a)).add(y.scale(Math.cos(a)));
-            Vec3 corner = c.add(u.scale(half)).add(v.scale(half));
-            Vec3 first = corner.subtract(u.scale(arm)), second = corner.subtract(v.scale(arm));
-            stroke(corner, first, width, alpha, i * 0.04f);
-            stroke(corner, second, width, alpha, i * 0.04f);
-            orb(corner, width * 0.9, alpha * 0.8f, i * 0.04f);
-            orb(first, width * 0.8, alpha * 0.8f, i * 0.04f);
-            orb(second, width * 0.8, alpha * 0.8f, i * 0.04f);
+            Vec3 corner = c.add(u.scale(reach)).add(v.scale(reach));
+            Glow.corner(Neon::emit, local(corner), axis(u), axis(v), half * 0.55, half * 0.075,
+                    S.f("neon.glow"), S.rgb("neon", i * 0.04f), strength(alpha));
         }
     }
 
-    private static void lock(LivingEntity aim, float partial, long now) {
-        Vec3 pos = aim.getPosition(partial);
+    /** Эффект на одной цели; amount растёт при наведении и тает после. */
+    private static final class Lock {
+        final LivingEntity entity;
+        float amount;
+        Vec3 pos;
+
+        Lock(LivingEntity entity) {
+            this.entity = entity;
+        }
+    }
+
+    private static final List<Lock> LOCKS = new ArrayList<>();
+    private static long lockFrame, aimedAt;
+    private static LivingEntity lastAim;
+
+    private static LivingEntity underCrosshair(Minecraft client, long now) {
+        if (client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity living
+                && !living.isInvisible() && S.allowed("esp", living)) {
+            lastAim = living;
+            aimedAt = now;
+        }
+        // короткая пауза, чтобы эффект не мигал на краю модели
+        return now - aimedAt < 120 ? lastAim : null;
+    }
+
+    private static void locks(Minecraft client, float partial, long now) {
+        float step = Math.min(0.1f, (now - lockFrame) / 1000f);
+        lockFrame = now;
+        LivingEntity aim = Config.enabled[Config.ESP] ? underCrosshair(client, now) : null;
+        if (aim != null && LOCKS.stream().noneMatch(l -> l.entity == aim)) LOCKS.add(new Lock(aim));
+        LOCKS.removeIf(l -> {
+            boolean held = l.entity == aim && l.entity.isAlive();
+            l.amount = Math.clamp(l.amount + (held ? step / 0.25f : -step / 0.45f), 0f, 1f);
+            return !held && l.amount <= 0;
+        });
+        for (Lock l : LOCKS) {
+            // у пропавшей цели эффект тает там, где её видели в последний раз
+            if (l.entity.isAlive() || l.pos == null) l.pos = l.entity.getPosition(partial);
+            lock(l, now);
+        }
+    }
+
+    private static void lock(Lock l, long now) {
+        LivingEntity aim = l.entity;
         double seconds = now % 1000000L / 1000.0;
+        float shown = l.amount * l.amount * (3 - 2 * l.amount);
+        double scatter = (1 - shown) * (1 - shown * 0.3);
         int style = S.i("aim.style");
         if (style != 1) {
-            Vec3 middle = pos.add(0, aim.getBbHeight() * 0.55, 0);
+            Vec3 middle = l.pos.add(0, aim.getBbHeight() * 0.55, 0);
             // сдвигаем к камере, чтобы модель не закрывала уголки
             middle = middle.subtract(middle.subtract(camera).normalize().scale(aim.getBbWidth()));
             double half = (aim.getBbWidth() * 0.55 + 0.06) * S.f("aim.size") * (1 + 0.08 * Math.sin(seconds * 4));
-            corners(middle, half, seconds * S.f("aim.speed"), 1);
+            corners(middle, half, seconds * S.f("aim.speed"), shown, scatter);
         }
         if (style != 0) {
-            orbit(pos, aim.getBbHeight(), "aim", aim.getBbWidth() * 0.9 * S.f("aim.size"), now);
+            orbit(l.pos.add(0, scatter * 0.8, 0), aim.getBbHeight(), "aim",
+                    aim.getBbWidth() * 0.9 * S.f("aim.size") * (1 + 2 * scatter), now, shown);
         }
     }
 
@@ -280,25 +324,28 @@ final class Neon {
 
     /** Светящиеся шары летают по наклонным орбитам и тянут за собой тающий хвост. */
     static void orbit(Vec3 feet, double height, String p, double radius, long now) {
-        double seconds = now % 1000000L / 1000.0 * S.f(p + ".speed") * 3;
-        int count = S.i(p + ".count");
-        int samples = (int) (22 * S.f(p + ".tail"));
-        double size = 0.11 * S.f(p + ".dot");
-        for (int g = 0; g < count; g++) {
-            double phase = Math.PI * 2 * g / count;
-            for (int i = samples; i >= 0; i--) {
-                float k = 1 - i / (float) (samples + 1);
-                double t = seconds - i * 0.065 * Math.signum(S.f(p + ".speed"));
-                Vec3 at = around(feet, t + phase, radius, height * (0.5 + 0.4 * Math.sin(t * 0.7 + phase * 2)));
-                if (i == 0) orb(at, size, 1, g * 0.08f);
-                else tailDot(at, size * (0.3 + 0.7 * k), k, g * 0.08f);
-            }
-        }
+        orbit(feet, height, p, radius, now, 1);
     }
 
-    private static void tailDot(Vec3 c, double size, float alpha, float offset) {
-        Vec3 x = right(c), y = up(c);
-        fan(c, x, y, size * 1.9 * S.f("neon.glow"), color(alpha * 0.8f, offset, 0.35f), color(0, offset, 0));
+    private static void orbit(Vec3 feet, double height, String p, double radius, long now, float alpha) {
+        double seconds = now % 1000000L / 1000.0 * S.f(p + ".speed") * 3;
+        int count = S.i(p + ".count");
+        int samples = Math.max(4, (int) (22 * S.f(p + ".tail")));
+        double size = 0.045 * S.f(p + ".dot");
+        double back = S.f(p + ".speed") < 0 ? -0.065 : 0.065;
+        for (int g = 0; g < count; g++) {
+            double phase = Math.PI * 2 * g / count;
+            double[][] points = new double[samples][];
+            Vec3 head = null;
+            for (int i = 0; i < samples; i++) {
+                double t = seconds - i * back;
+                Vec3 at = around(feet, t + phase, radius, height * (0.5 + 0.4 * Math.sin(t * 0.7 + phase * 2)));
+                if (i == 0) head = at;
+                points[i] = local(at);
+            }
+            Glow.tail(Neon::emit, points, size, S.f("neon.glow") * 0.8, S.rgb("neon", g * 0.08f), strength(alpha));
+            orb(head, size * 1.7, alpha, g * 0.08f);
+        }
     }
 
     // ---------- удар, убийство, прыжок, шлейф ----------
@@ -309,7 +356,7 @@ final class Neon {
         Vec3 c = f.pos().subtract(f.pos().subtract(camera).normalize().scale(0.45));
         Vec3 x = right(c), y = up(c);
         switch (S.i("hit.style")) {
-            case 1 -> corners(c, (0.65 - out * 0.35) * size, t * 1.6, fade);
+            case 1 -> corners(c, (0.65 - out * 0.35) * size, t * 1.6, fade, 0);
             case 2 -> {
                 double r = (0.15 + out * 0.6) * size;
                 for (int i = 0; i < 32; i++) {
@@ -344,15 +391,20 @@ final class Neon {
         ring(f.pos().add(0, 0.06, 0), (0.2 + out * 2.2) * size, 0.04 * (1 - t) + 0.008, 1 - t);
         for (int g = 0; g < 4; g++) {
             double phase = g * Math.PI / 2;
-            for (int i = 24; i >= 0; i--) {
+            List<double[]> points = new ArrayList<>();
+            Vec3 head = null;
+            for (int i = 0; i <= 24; i++) {
                 float past = t - i * 0.012f;
-                if (past < 0) continue;
+                if (past < 0) break;
                 double r = (0.9 - past * 0.7) * size;
                 Vec3 at = around(f.pos(), phase + past * 11, r, 0.2 + past * past * 3.2 + past * 0.8);
-                float k = 1 - i / 25f;
-                if (i == 0) orb(at, 0.1 * size, fade, g * 0.08f);
-                else tailDot(at, 0.09 * size * (0.3 + 0.7 * k), k * k * fade, g * 0.08f);
+                if (i == 0) head = at;
+                points.add(local(at));
             }
+            if (head == null) continue;
+            if (points.size() > 1) Glow.tail(Neon::emit, points.toArray(new double[0][]), 0.045 * size,
+                    S.f("neon.glow") * 0.8, S.rgb("neon", g * 0.08f), strength(fade));
+            orb(head, 0.08 * size, fade, g * 0.08f);
         }
         if (t < 0.25f) orb(f.pos().add(0, 1, 0), 0.35 * size * (1 - t * 4), 1 - t * 4, 0);
     }
