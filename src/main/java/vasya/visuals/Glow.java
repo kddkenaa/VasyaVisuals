@@ -107,6 +107,11 @@ final class Glow {
 
     /** Цельный тающий хвост: points[0] у головы. */
     static void tail(Sink s, double[][] points, double width, double spread, int rgb, double alpha) {
+        ribbon(s, points, width, spread, rgb, alpha, true);
+    }
+
+    /** Гладкая светящаяся линия; taper сужает и гасит её к концу. */
+    static void ribbon(Sink s, double[][] points, double width, double spread, int rgb, double alpha, boolean taper) {
         int n = points.length;
         double[][] side = new double[n][];
         for (int i = 0; i < n; i++) {
@@ -117,7 +122,7 @@ final class Glow {
             side[i] = len < 1e-9 ? new double[]{0, 0, 0} : new double[]{x / len, y / len, z / len};
         }
         for (int i = 0; i + 1 < n; i++) {
-            double k0 = 1 - i / (double) (n - 1), k1 = 1 - (i + 1) / (double) (n - 1);
+            double k0 = taper ? 1 - i / (double) (n - 1) : 1, k1 = taper ? 1 - (i + 1) / (double) (n - 1) : 1;
             for (int sign = -1; sign <= 1; sign += 2) {
                 for (int ring = 0; ring + 1 < AT.length; ring++) {
                     double d0 = stop(ring, spread), d1 = stop(ring + 1, spread);

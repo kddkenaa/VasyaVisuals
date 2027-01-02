@@ -77,5 +77,42 @@ final class Fake {
         body.hurtDuration = 10;
         body.hurtTime = 10;
         body.setHealth(body.getMaxHealth());
+        resetCooldown();
+    }
+
+    /**
+     * Удар по манекену отменяется до того, как игра сбросит перезарядку, и выходит как в 1.8.
+     * Сбрасываем сами. По имени, чтобы мод не падал, если в игре его переименуют.
+     */
+    private static void resetCooldown() {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        for (Class<?> type = player.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                var method = type.getDeclaredMethod("resetAttackStrengthTicker");
+                method.setAccessible(true);
+                method.invoke(player);
+                return;
+            } catch (NoSuchMethodException ignored) {
+                // ищем выше по иерархии
+            } catch (ReflectiveOperationException e) {
+                System.err.println("VasyaVisuals: перезарядка не сброшена: " + e);
+                return;
+            }
+        }
+        for (Class<?> type = player.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                var field = type.getDeclaredField("attackStrengthTicker");
+                field.setAccessible(true);
+                field.setInt(player, 0);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                // ищем выше по иерархии
+            } catch (ReflectiveOperationException e) {
+                System.err.println("VasyaVisuals: перезарядка не сброшена: " + e);
+                return;
+            }
+        }
+        System.err.println("VasyaVisuals: не нашёл перезарядку атаки в этой версии игры");
     }
 }

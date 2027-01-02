@@ -39,20 +39,14 @@ final class Neon {
         S.group("Призраки", false);
         ghostOptions("aim");
 
-        S.module(1, "Призраки вокруг", "Летают вокруг тебя", -1, "orbit.on");
-        S.group("Вид", true);
-        S.flag("orbit.on", "Летают вокруг меня", false);
-        S.num("orbit.radius", "Радиус", 0.7f, 0.4f, 2, 0.05f);
-        S.num("orbit.speed", "Скорость", 1, -3, 3, 0.1f);
-        S.group("Призраки", true);
-        ghostOptions("orbit");
-
         S.module(1, "Удар", "Неоновая вспышка", Config.BURST, null);
         S.group("Вид", true);
         S.who("hit");
-        S.pick("hit.style", "Стиль", 0, "разрез", "уголки", "кольцо");
-        S.num("hit.size", "Размер", 1, 0.4f, 2.5f, 0.05f);
-        S.num("hit.time", "Время (сек)", 0.35f, 0.15f, 1.5f, 0.05f);
+        S.pick("fx.kind", "Партиклы", 0, Particles.KINDS);
+        S.num("fx.count", "Количество", 14, 4, 30, 1);
+        S.num("fx.size", "Размер", 1, 0.4f, 2.5f, 0.05f);
+        S.num("fx.spread", "Разлёт", 1, 0.4f, 2.5f, 0.05f);
+        S.num("fx.time", "Время (сек)", 0.7f, 0.3f, 1.5f, 0.05f);
 
         S.module(1, "Убийство", "Призраки взлетают", Config.KILL, null);
         S.group("Вид", true);
@@ -141,7 +135,7 @@ final class Neon {
     }
 
     private static float life(int type) {
-        return 1000 * S.f(type == HIT ? "hit.time" : type == KILL ? "kill.time" : "jump.time");
+        return 1000 * S.f(type == HIT ? "fx.time" : type == KILL ? "kill.time" : "jump.time");
     }
 
     /** Пока открыты настройки удара, убийства или прыжка, эффект повторяется перед игроком. */
@@ -323,65 +317,58 @@ final class Neon {
     // ---------- призраки ----------
 
     /** Светящиеся шары летают по наклонным орбитам и тянут за собой тающий хвост. */
-    static void orbit(Vec3 feet, double height, String p, double radius, long now) {
-        orbit(feet, height, p, radius, now, 1);
-    }
-
     private static void orbit(Vec3 feet, double height, String p, double radius, long now, float alpha) {
         double seconds = now % 1000000L / 1000.0 * S.f(p + ".speed") * 3;
         int count = S.i(p + ".count");
-        int samples = Math.max(4, (int) (22 * S.f(p + ".tail")));
-        double size = 0.045 * S.f(p + ".dot");
-        double back = S.f(p + ".speed") < 0 ? -0.065 : 0.065;
+        int samples = (int) (22 * S.f(p + ".tail"));
+        double size = 0.11 * S.f(p + ".dot");
         for (int g = 0; g < count; g++) {
             double phase = Math.PI * 2 * g / count;
-            double[][] points = new double[samples][];
-            Vec3 head = null;
-            for (int i = 0; i < samples; i++) {
-                double t = seconds - i * back;
+            for (int i = samples; i >= 0; i--) {
+                float k = 1 - i / (float) (samples + 1);
+                double t = seconds - i * 0.065 * Math.signum(S.f(p + ".speed"));
                 Vec3 at = around(feet, t + phase, radius, height * (0.5 + 0.4 * Math.sin(t * 0.7 + phase * 2)));
-                if (i == 0) head = at;
-                points[i] = local(at);
+                if (i == 0) ghostHead(at, size, alpha, g * 0.08f);
+                else tailDot(at, size * (0.3 + 0.7 * k), k * alpha, g * 0.08f);
             }
-            Glow.tail(Neon::emit, points, size, S.f("neon.glow") * 0.8, S.rgb("neon", g * 0.08f), strength(alpha));
-            orb(head, size * 1.7, alpha, g * 0.08f);
         }
+    }
+
+    private static void ghostHead(Vec3 c, double size, float alpha, float offset) {
+        double outer = size * 2.6 * S.f("neon.glow");
+        Vec3 x = right(c), y = up(c);
+        fan(c, x, y, outer, color(alpha * 0.55f, offset, 0), color(0, offset, 0));
+        fan(c, x, y, size, color(alpha, offset, 0.9f), color(alpha * 0.5f, offset, 0.35f));
+    }
+
+    private static void fan(Vec3 c, Vec3 x, Vec3 y, double r, int center, int edge) {
+        int steps = 12;
+        Vec3 last = c.add(x.scale(r));
+        for (int i = 1; i <= steps; i++) {
+            double a = Math.PI * 2 * i / steps;
+            Vec3 next = c.add(x.scale(Math.cos(a) * r)).add(y.scale(Math.sin(a) * r));
+            quad(c, center, last, edge, next, edge, c, center);
+            last = next;
+        }
+    }
+
+    private static void tailDot(Vec3 c, double size, float alpha, float offset) {
+        Vec3 x = right(c), y = up(c);
+        fan(c, x, y, size * 1.9 * S.f("neon.glow"), color(alpha * 0.8f, offset, 0.35f), color(0, offset, 0));
     }
 
     // ---------- удар, убийство, прыжок, шлейф ----------
 
     private static void impact(Fx f, float t) {
-        float fade = 1 - t * t;
-        double size = S.f("hit.size"), out = 1 - (1 - t) * (1 - t);
         Vec3 c = f.pos().subtract(f.pos().subtract(camera).normalize().scale(0.45));
-        Vec3 x = right(c), y = up(c);
-        switch (S.i("hit.style")) {
-            case 1 -> corners(c, (0.65 - out * 0.35) * size, t * 1.6, fade, 0);
-            case 2 -> {
-                double r = (0.15 + out * 0.6) * size;
-                for (int i = 0; i < 32; i++) {
-                    double a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16;
-                    stroke(c.add(x.scale(Math.cos(a) * r)).add(y.scale(Math.sin(a) * r)),
-                            c.add(x.scale(Math.cos(b) * r)).add(y.scale(Math.sin(b) * r)),
-                            0.03 * size * fade, fade, 0);
-                }
-            }
-            default -> {
-                // дуга прочерчивается и тает, толще всего в середине
-                double turn = (f.start() % 628) / 100.0;
-                double head = Math.min(1, t * 2.8), tail = Math.max(0, t * 1.8 - 0.8);
-                Vec3 last = null;
-                for (int i = 0; i <= 18; i++) {
-                    double k = i / 18.0, along = (k - 0.5) * 1.5 * size, bend = (0.25 - along * along * 0.4) * size;
-                    Vec3 next = c.add(x.scale(Math.cos(turn) * along - Math.sin(turn) * bend))
-                            .add(y.scale(Math.sin(turn) * along + Math.cos(turn) * bend));
-                    if (last != null && k >= tail && k <= head) {
-                        stroke(last, next, 0.005 + 0.045 * size * Math.sin(k * Math.PI), fade, (float) k * 0.1f);
-                    }
-                    last = next;
-                }
-            }
-        }
+        Particles.burst(Neon::emit, local(c), axis(right(c)), axis(up(c)), S.i("fx.kind"), S.i("fx.count"),
+                S.f("fx.size"), S.f("fx.spread"), t, f.start(), i -> S.rgb("neon", i % 8 * 0.04f),
+                strength(1), S.f("neon.glow"));
+    }
+
+    static void hat(Vec3 brim, double radius, double height, long now) {
+        Particles.hat(Neon::emit, local(brim), radius, height, now % 1000000L / 2500.0,
+                i -> S.rgb("hat", i * 0.012f), S.i("hat.alpha") / 255.0, S.f("neon.glow"));
     }
 
     private static void death(Fx f, float t) {
@@ -391,20 +378,15 @@ final class Neon {
         ring(f.pos().add(0, 0.06, 0), (0.2 + out * 2.2) * size, 0.04 * (1 - t) + 0.008, 1 - t);
         for (int g = 0; g < 4; g++) {
             double phase = g * Math.PI / 2;
-            List<double[]> points = new ArrayList<>();
-            Vec3 head = null;
-            for (int i = 0; i <= 24; i++) {
+            for (int i = 24; i >= 0; i--) {
                 float past = t - i * 0.012f;
-                if (past < 0) break;
+                if (past < 0) continue;
                 double r = (0.9 - past * 0.7) * size;
                 Vec3 at = around(f.pos(), phase + past * 11, r, 0.2 + past * past * 3.2 + past * 0.8);
-                if (i == 0) head = at;
-                points.add(local(at));
+                float k = 1 - i / 25f;
+                if (i == 0) ghostHead(at, 0.1 * size, fade, g * 0.08f);
+                else tailDot(at, 0.09 * size * (0.3 + 0.7 * k), k * k * fade, g * 0.08f);
             }
-            if (head == null) continue;
-            if (points.size() > 1) Glow.tail(Neon::emit, points.toArray(new double[0][]), 0.045 * size,
-                    S.f("neon.glow") * 0.8, S.rgb("neon", g * 0.08f), strength(fade));
-            orb(head, 0.08 * size, fade, g * 0.08f);
         }
         if (t < 0.25f) orb(f.pos().add(0, 1, 0), 0.35 * size * (1 - t * 4), 1 - t * 4, 0);
     }

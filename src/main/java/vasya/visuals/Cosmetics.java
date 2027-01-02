@@ -25,7 +25,7 @@ final class Cosmetics {
             "wings.mode", "wings.r", "wings.g", "wings.b",
             "halo.on", "halo.style", "halo.size", "halo.y", "halo.spin", "halo.bob", "halo.alpha",
             "halo.mode", "halo.r", "halo.g", "halo.b",
-            "orbit.on", "orbit.radius", "orbit.speed", "orbit.count", "orbit.tail", "orbit.dot",
+            "hat.on", "hat.size", "hat.height", "hat.y", "hat.alpha", "hat.mode", "hat.r", "hat.g", "hat.b",
             "neon.mode", "neon.r", "neon.g", "neon.b");
 
     private static final List<Mark> ripples = new ArrayList<>();
@@ -58,6 +58,16 @@ final class Cosmetics {
         S.num("halo.alpha", "Яркость", 220, 40, 255, 5);
         S.group("Цвет", false);
         S.color("halo", 0);
+
+        S.module(1, "Китайская шляпа", "Видна от 3-го лица", -1, "hat.on");
+        S.group("Основное", true);
+        S.flag("hat.on", "Шляпа", false);
+        S.num("hat.size", "Ширина", 0.6f, 0.3f, 1.2f, 0.05f);
+        S.num("hat.height", "Высота конуса", 0.3f, 0.1f, 0.7f, 0.02f);
+        S.num("hat.y", "Посадка", -0.02f, -0.3f, 0.5f, 0.02f);
+        S.num("hat.alpha", "Яркость", 220, 40, 255, 5);
+        S.group("Цвет", false);
+        S.color("hat", 0);
 
         S.module(3, "Круги на воде", "Когда ты в воде", -1, "water.on");
         S.group("Основное", true);
@@ -178,8 +188,9 @@ final class Cosmetics {
 
     private static void wear(Shapes.Mesh mesh, Player player, float partial, long now) {
         if (player.isInvisible()) return;
-        if (S.on("orbit.on")) {
-            Neon.orbit(player.getPosition(partial), player.getBbHeight(), "orbit", S.f("orbit.radius"), now);
+        if (S.on("hat.on") && !player.isFallFlying() && !player.isVisuallySwimming()) {
+            Neon.hat(player.getPosition(partial).add(0, player.getBbHeight() + S.f("hat.y"), 0),
+                    S.f("hat.size"), S.f("hat.height"), now);
         }
         if (S.on("wings.on") && !player.isFallFlying() && !player.isVisuallySwimming()) {
             double yaw = Math.toRadians(Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
