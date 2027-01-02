@@ -22,6 +22,8 @@ import org.lwjgl.sdl.SDLScancode;
 public class VasyaVisuals implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        // меню создаётся первым: без файла настроек игра падала на метках
+        S.ALL.size();
         Config.load();
         Marks.load();
         Sync.setup();
