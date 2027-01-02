@@ -289,11 +289,13 @@ final class S {
         color("cd", 0);
 
         hudModule(Config.COOLITEMS, "Кд твоих предметов");
+        pick("cil.style", "Вариант", 0, "список", "капсулы", "кружки");
         flag("cil.done", "Вспышка «готово»", true);
 
         module(STYLE, "Цвета темы", "Тема и перелив", -1, null);
         group("Тема", true);
         pick("ui.theme", "Тема", 0, Config.THEME_NAMES);
+        pick("ui.menu", "Вид меню", 0, Config.MENU_STYLES);
         num("ui.speed", "Скорость перелива", 1, 0, 4, 0.25f);
         num("ui.alpha", "Фон HUD", 112, 0, 230, 5);
         String[][] channels = {{".r", "красный"}, {".g", "зелёный"}, {".b", "синий"}};

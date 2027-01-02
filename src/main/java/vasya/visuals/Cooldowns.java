@@ -85,6 +85,16 @@ final class Cooldowns {
         }
         if (rows.isEmpty()) return;
 
+        int style = S.i("cil.style");
+        if (style == 1) {
+            capsules(g, client, rows);
+            return;
+        }
+        if (style == 2) {
+            circles(g, client, rows);
+            return;
+        }
+
         int h = HEADER + rows.size() * ROW + 3;
         int[] b = Hud.at(g, Config.COOLITEMS, WIDTH, h);
         int x = b[0], y = b[1];
@@ -109,6 +119,41 @@ final class Cooldowns {
             g.fill(x + 30, line + 15, x + 30 + full, line + 17, 0x30FFFFFF);
             glowLine(g, x + 30, line + 15, fill, color);
             line += ROW;
+        }
+        g.pose().popMatrix();
+    }
+
+    /** К2: каждый предмет в своей светящейся капсуле. */
+    private static void capsules(GuiGraphicsExtractor g, Minecraft client, List<Row> rows) {
+        int[] b = Hud.at(g, Config.COOLITEMS, WIDTH, rows.size() * 30 - 4);
+        int x = b[0], y = b[1];
+        for (Row row : rows) {
+            int color = row.ready() ? 0x7CFFB0 : Config.color(0);
+            Draw.capsule(g, x - 2, y - 2, WIDTH + 4, 30, WIDTH + 4, 0x30000000 | color);
+            Draw.capsule(g, x - 1, y - 1, WIDTH + 2, 28, WIDTH + 2, 0xFF000000 | color);
+            Draw.capsule(g, x, y, WIDTH, 26, WIDTH, 0xF211111C);
+            g.item(row.icon(), x + 7, y + 5);
+            int timeWidth = client.font.width(row.time());
+            String name = client.font.plainSubstrByWidth(row.icon().getHoverName().getString(), WIDTH - 46 - timeWidth);
+            g.text(client.font, name, x + 28, y + 9, 0xFFE8E8F0, true);
+            g.text(client.font, row.time(), x + WIDTH - 11 - timeWidth, y + 9, 0xFFFFFFFF, true);
+            y += 30;
+        }
+        g.pose().popMatrix();
+    }
+
+    /** К3: кружки в ряд, кольцо убывает вместе с откатом. */
+    private static void circles(GuiGraphicsExtractor g, Minecraft client, List<Row> rows) {
+        int[] b = Hud.at(g, Config.COOLITEMS, rows.size() * 40 - 4, 50);
+        int cx = b[0] + 18, cy = b[1] + 18;
+        for (Row row : rows) {
+            int color = row.ready() ? 0x7CFFB0 : Config.color(0);
+            Draw.ring(g, cx, cy, 19, 5, row.part(), 0x30000000 | color, 0x10FFFFFF);
+            Draw.ring(g, cx, cy, 17, 2, row.part(), 0xFF000000 | color, 0x40FFFFFF);
+            Draw.ring(g, cx, cy, 15, 15, 1, 0xE6101018, 0);
+            g.item(row.icon(), cx - 8, cy - 8);
+            g.centeredText(client.font, row.time(), cx, cy + 22, 0xFFFFFFFF);
+            cx += 40;
         }
         g.pose().popMatrix();
     }

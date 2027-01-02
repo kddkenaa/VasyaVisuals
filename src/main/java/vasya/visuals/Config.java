@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 final class Config {
+    static final String[] MENU_STYLES = {"обычное", "колонка", "плитки", "окна"};
     static final String[] THEME_NAMES = {"неон", "закат", "лёд", "токсик", "сакура", "своя"};
     private static final int[][] THEMES = {
             {0x00E5FF, 0xB04CFF}, {0xFF8A00, 0xFF2D75}, {0xE0F7FF, 0x3A8DFF},

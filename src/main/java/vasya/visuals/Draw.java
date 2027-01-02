@@ -20,6 +20,47 @@ final class Draw {
         }
     }
 
+    /** Гладкое кольцо: part (0..1) цветом color, остальное цветом rest. thick = r даёт круг. */
+    static void ring(GuiGraphicsExtractor g, int cx, int cy, int r, int thick, float part, int color, int rest) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        g.pose().scale(0.5f, 0.5f);
+        int out = r * 2, in = (r - thick) * 2;
+        for (int y = -out; y < out; y++) {
+            int start = -out, current = 0;
+            for (int x = -out; x <= out; x++) {
+                float px = x + 0.5f, py = y + 0.5f, d = px * px + py * py;
+                int c = 0;
+                if (x < out && d <= out * out && d >= in * in) {
+                    double turn = Math.atan2(px, -py) / (Math.PI * 2);
+                    c = (turn < 0 ? turn + 1 : turn) <= part ? color : rest;
+                }
+                // соседние точки одного цвета рисуются одной полосой
+                if (c != current) {
+                    if (current != 0) g.fill(start, y, x, y + 1, current);
+                    start = x;
+                    current = c;
+                }
+            }
+        }
+        g.pose().popMatrix();
+    }
+
+    /** Капсула с круглыми краями; рисуется только часть шириной clip. */
+    static void capsule(GuiGraphicsExtractor g, int x, int y, int w, int h, int clip, int color) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(0.5f, 0.5f);
+        float r = h;
+        for (int row = 0; row < h * 2; row++) {
+            float dy = row + 0.5f - r;
+            int inset = Math.round(r - (float) Math.sqrt(Math.max(0, r * r - dy * dy)));
+            int to = Math.min(w * 2 - inset, clip * 2);
+            if (to > inset) g.fill(inset, row, to, row + 1, color);
+        }
+        g.pose().popMatrix();
+    }
+
     /** Вид фона элемента, который рисуется сейчас. */
     static int style;
 

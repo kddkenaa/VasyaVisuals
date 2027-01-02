@@ -84,7 +84,7 @@ final class MenuScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        boolean searching = !editing && opened == null;
+        boolean searching = !editing && opened == null && S.i("ui.menu") != 3;
         search.visible = searching;
         content(g, mouseX, mouseY, delta);
         if (searching) {
@@ -119,8 +119,19 @@ final class MenuScreen extends Screen {
         g.pose().pushMatrix();
         g.pose().scale(scale, scale);
         slide = approach(slide, 1, 14);
-        if (opened == null) home(g, w, h, left);
-        else panel(g, w, h, left, right);
+        int style = S.i("ui.menu");
+        if (opened != null) panel(g, w, h, left, right);
+        else if (style == 1) columnHome(g, w, h, left);
+        else if (style == 2) tileHome(g, w, h, left);
+        else if (style == 3) windowHome(g, w, h, left, right);
+        else home(g, w, h, left);
+        // быстрое переключение вида меню, чтобы сравнить все
+        if (opened == null && chip(g, w / 2 - 55, h - 18, 110, "Вид: " + Config.MENU_STYLES[S.i("ui.menu")], false) && left) {
+            S.set("ui.menu", (S.i("ui.menu") + 1) % Config.MENU_STYLES.length);
+            scroll = 0;
+            switched = System.currentTimeMillis();
+            Config.save();
+        }
         g.pose().popMatrix();
     }
 
@@ -206,6 +217,157 @@ final class MenuScreen extends Screen {
             scroll = 0;
             slide = 0;
         }
+    }
+
+    // ---------- другие виды меню ----------
+
+    private void pickCategory(int i) {
+        category = i;
+        scroll = 0;
+        search.setValue("");
+        switched = System.currentTimeMillis();
+    }
+
+    private void open(S.Module m) {
+        opened = m;
+        scroll = 0;
+        slide = 0;
+    }
+
+    /** Общие окно и шапка для колонки и плиток. */
+    private int[] window(GuiGraphicsExtractor g, int w, int h) {
+        g.fill(0, 0, w, h, 0x50000000);
+        int x = (w - WIN_W) / 2, y = (h - WIN_H) / 2 + Math.round((1 - slide) * 12);
+        for (int i = 3; i > 0; i--) {
+            Draw.round(g, x - i, y - i, WIN_W + i * 2, WIN_H + i * 2, (40 - i * 9) << 24 | Config.color(0));
+        }
+        Draw.round(g, x, y, WIN_W, WIN_H, BG);
+        g.text(font, "Vasya", x + 12, y + 13, 0xFFFFFFFF, true);
+        g.text(font, "Visuals", x + 12 + font.width("Vasya"), y + 13, accent(), true);
+        return new int[]{x, y};
+    }
+
+    /** Выбранная кнопка: белая с тёмным текстом и свечением, читается при любой теме. */
+    private boolean tab(GuiGraphicsExtractor g, int x, int y, int w, int h, String text, boolean selected) {
+        boolean hover = inside(x, y, w, h);
+        if (selected) {
+            Draw.round(g, x - 2, y - 2, w + 4, h + 4, 0x50000000 | Config.color(0));
+            Draw.round(g, x, y, w, h, 0xFFFFFFFF);
+        } else {
+            Draw.round(g, x, y, w, h, hover ? CARD_HOVER : CARD);
+        }
+        String label = fit(text, w - 2);
+        g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, selected ? 0xFF17101C : 0xFFE8E8F2, false);
+        return hover;
+    }
+
+    /** Карточки в columns колонок: выключатель справа, клик по остальному открывает настройки. */
+    private void cards(GuiGraphicsExtractor g, int gx, int gy, int width, int view, int columns, int cardH, boolean left) {
+        int cardW = (width - (columns - 1) * 6) / columns, count = 0;
+        for (var m : S.MODULES) if (shows(m)) count++;
+        int lines = (count + columns - 1) / columns;
+        scroll = Math.clamp(scroll, 0, Math.max(0, lines * (cardH + 6) - view));
+
+        S.Module clicked = null;
+        g.enableScissor(gx - 3, gy - 3, gx + width + 3, gy + view);
+        int n = 0;
+        for (var m : S.MODULES) {
+            if (!shows(m)) continue;
+            int cx = gx + (n % columns) * (cardW + 6), cy = gy + n / columns * (cardH + 6) - Math.round(scroll);
+            float in = Math.clamp((System.currentTimeMillis() - switched - n * 25L) / 180f, 0f, 1f);
+            cy += Math.round((1 - in) * (1 - in) * 20);
+            n++;
+            boolean hover = inside(cx, cy, cardW, cardH) && my >= gy && my < gy + view;
+            boolean on = m.isOn();
+            if (on) Draw.round(g, cx - 1, cy - 1, cardW + 2, cardH + 2, 0x90000000 | Config.color(0));
+            Draw.round(g, cx, cy, cardW, cardH, hover ? CARD_HOVER : CARD);
+            g.text(font, fit(m.name, cardW - 36), cx + 9, cy + 7, 0xFFFFFFFF, false);
+            g.text(font, fit(m.desc, cardW - 18), cx + 9, cy + cardH - 13, MUTED, false);
+            if (m.switchable()) toggle(g, cx + cardW - 24, cy + 6, animate(m, on));
+            if (hover && left) {
+                if (m.switchable() && inside(cx + cardW - 30, cy, 30, 20)) m.toggle();
+                else clicked = m;
+            }
+        }
+        g.disableScissor();
+        if (clicked != null) open(clicked);
+    }
+
+    /** М1: разделы колонкой слева, карточки списком. */
+    private void columnHome(GuiGraphicsExtractor g, int w, int h, boolean left) {
+        int[] p = window(g, w, h);
+        int x = p[0], y = p[1];
+        for (int i = 0; i < S.CATEGORIES.length; i++) {
+            if (tab(g, x + 10, y + 34 + i * 25, SIDE - 18, 20, S.CATEGORIES[i], i == category && query.isBlank()) && left) {
+                pickCategory(i);
+            }
+        }
+        if (chip(g, x + 10, y + WIN_H - 22, SIDE - 18, "Двигать HUD", false) && left) editing = true;
+        cards(g, x + SIDE + 6, y + 34, WIN_W - SIDE - 16, WIN_H - 42, 1, 32, left);
+    }
+
+    /** М2: разделы вкладками сверху, крупные плитки. */
+    private void tileHome(GuiGraphicsExtractor g, int w, int h, boolean left) {
+        int[] p = window(g, w, h);
+        int x = p[0], y = p[1];
+        int tabW = (WIN_W - 20 - 6 * 3) / S.CATEGORIES.length;
+        for (int i = 0; i < S.CATEGORIES.length; i++) {
+            if (tab(g, x + 10 + i * (tabW + 3), y + 31, tabW, 18, S.CATEGORIES[i], i == category && query.isBlank()) && left) {
+                pickCategory(i);
+            }
+        }
+        if (chip(g, x + 96, y + 9, 80, "Двигать HUD", false) && left) editing = true;
+        cards(g, x + 10, y + 56, WIN_W - 20, WIN_H - 64, 2, 52, left);
+    }
+
+    /** М3: окно на каждый раздел. ЛКМ включает, ПКМ открывает настройки. */
+    private void windowHome(GuiGraphicsExtractor g, int w, int h, boolean left, boolean right) {
+        int count = S.CATEGORIES.length, colW = 84, rowH = 16, tallest = 0;
+        for (int i = 0; i < count; i++) {
+            int rows = 0;
+            for (var m : S.MODULES) if (m.category == i) rows++;
+            tallest = Math.max(tallest, rows);
+        }
+        int total = count * colW + (count - 1) * 4, height = 24 + tallest * rowH + 4;
+        // окна не помещаются: уменьшаем только их и пересчитываем мышь
+        float fit = Math.min(1, Math.min((w - 8f) / total, (h - 40f) / height));
+        g.fill(0, 0, w, h, 0x50000000);
+        int realX = mx, realY = my;
+        mx = Math.round(mx / fit);
+        my = Math.round(my / fit);
+        g.pose().pushMatrix();
+        g.pose().scale(fit, fit);
+        int x = (Math.round(w / fit) - total) / 2, y = 10;
+        S.Module clicked = null;
+        for (int i = 0; i < count; i++) {
+            int cx = x + i * (colW + 4), rows = 0;
+            for (var m : S.MODULES) if (m.category == i) rows++;
+            Draw.round(g, cx, y, colW, 24 + rows * rowH + 4, BG);
+            g.centeredText(font, S.CATEGORIES[i], cx + colW / 2, y + 7, 0xFFFFFFFF);
+            g.fill(cx + 4, y + 18, cx + colW - 4, y + 22, 0x40000000 | Config.color(0));
+            g.fill(cx + 4, y + 19, cx + colW - 4, y + 21, accent());
+            g.fill(cx + 4, y + 19, cx + colW - 4, y + 20, 0xB0FFFFFF);
+            int cy = y + 24;
+            for (var m : S.MODULES) {
+                if (m.category != i) continue;
+                boolean hover = inside(cx + 3, cy, colW - 6, rowH - 1), on = m.isOn();
+                if (on) Draw.round(g, cx + 3, cy, colW - 6, rowH - 1, 0x60000000 | Config.color(0));
+                else if (hover) Draw.round(g, cx + 3, cy, colW - 6, rowH - 1, 0x20FFFFFF);
+                g.text(font, fit(m.name, colW - 12), cx + 7, cy + 4, on || !m.switchable() ? 0xFFFFFFFF : MUTED, false);
+                if (hover && right) clicked = m;
+                if (hover && left) {
+                    if (m.switchable()) m.toggle();
+                    else clicked = m;
+                }
+                cy += rowH;
+            }
+        }
+        g.pose().popMatrix();
+        mx = realX;
+        my = realY;
+        g.centeredText(font, "ЛКМ: вкл/выкл   ПКМ: настройки", w / 2, h - 30, 0xFFC9CCDA);
+        if (chip(g, w / 2 + 60, h - 18, 80, "Двигать HUD", false) && left) editing = true;
+        if (clicked != null) open(clicked);
     }
 
     // ---------- боковая панель настроек ----------

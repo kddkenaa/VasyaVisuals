@@ -16,7 +16,7 @@ import java.util.Locale;
 /** Координаты, эффекты зелий и панель цели в нескольких вариантах. */
 final class Panels {
     private static final String[] INFO = {"строка", "столбик", "цветные оси", "крупные", "с направлением"};
-    private static final String[] TARGET = {"обычная", "компактная", "карточка", "неон", "процент", "сегменты", "с головой"};
+    private static final String[] TARGET = {"обычная", "компактная", "карточка", "неон", "процент", "сегменты", "с головой", "кольцо", "капсула", "срезы"};
 
     static void setup() {
         for (var m : S.MODULES) {
@@ -197,15 +197,94 @@ final class Panels {
 
     // ---------- панель цели ----------
 
-    /** Карточка с головой игрока по его скину; у мобов вместо головы первая буква. */
-    private static void headCard(GuiGraphicsExtractor g, Minecraft client, LivingEntity entity, String name,
-                                 float health, int slide) {
-        String hp = String.format(Locale.ROOT, "%.1f HP", entity == null ? 20f : entity.getHealth());
+    private static String details(Minecraft client, LivingEntity entity) {
         String extra = "";
         if (entity != null && S.on("panel.dist")) {
             extra += String.format(Locale.ROOT, "%.1f м  ", client.player.distanceTo(entity));
         }
         if (entity != null && S.on("panel.armor")) extra += "броня " + entity.getArmorValue();
+        return extra;
+    }
+
+    private static void face(GuiGraphicsExtractor g, Minecraft client, LivingEntity entity, String name,
+                             int x, int y, int size) {
+        // в редакторе HUD цели нет, поэтому показываем свою голову
+        LivingEntity shown = entity == null ? client.player : entity;
+        if (shown instanceof AbstractClientPlayer player) {
+            PlayerFaceExtractor.extractRenderState(g, player.getSkin(), x, y, size);
+        } else {
+            g.fill(x, y, x + size, y + size, 0xFF000000 | Config.color(0));
+            g.centeredText(client.font, name.isEmpty() ? "?" : name.substring(0, 1), x + size / 2, y + size / 2 - 4, 0xFF101018);
+        }
+    }
+
+    /** Кольцо (7), капсула (8) и срезы (9). */
+    private static void neonCard(GuiGraphicsExtractor g, Minecraft client, LivingEntity entity, String name,
+                                 float health, int slide, int style) {
+        float points = entity == null ? 20f : entity.getHealth();
+        String hp = String.format(Locale.ROOT, "%.1f HP", points);
+        String extra = details(client, entity);
+        int accent = Config.color(0), solid = 0xFF000000 | accent;
+        int nameW = client.font.width(name), hpW = client.font.width(hp);
+        int w = style == 7 ? Math.max(90, Math.max(nameW, client.font.width(extra)) + 14)
+                : Math.max(170, nameW + hpW + (style == 8 ? 54 : 60));
+        int h = style == 7 ? 76 : style == 8 ? 32 : 48;
+        if (!extra.isEmpty()) h += 11;
+        int[] b = Hud.at(g, Config.TARGET, w, h);
+        int x = b[0] + slide, y = b[1];
+
+        if (style == 7) {
+            int cx = x + w / 2, cy = y + 28;
+            Draw.ring(g, cx, cy, 28, 7, health, 0x30000000 | accent, 0x10FFFFFF);
+            Draw.ring(g, cx, cy, 26, 3, health, solid, 0x40FFFFFF);
+            Draw.ring(g, cx, cy, 22, 22, 1, 0xE6101018, 0);
+            g.pose().pushMatrix();
+            g.pose().translate(cx, cy - 7);
+            g.pose().scale(1.6f, 1.6f);
+            g.centeredText(client.font, String.valueOf((int) Math.ceil(points)), 0, 0, 0xFFFFFFFF);
+            g.pose().popMatrix();
+            g.centeredText(client.font, name, cx, y + 61, 0xFFFFFFFF);
+            if (!extra.isEmpty()) g.centeredText(client.font, extra, cx, y + 73, 0xFFC9CCDA);
+        } else if (style == 8) {
+            Draw.capsule(g, x - 2, y - 2, w + 4, 36, w + 4, 0x30000000 | accent);
+            Draw.capsule(g, x - 1, y - 1, w + 2, 34, w + 2, solid);
+            Draw.capsule(g, x, y, w, 32, w, 0xF211111C);
+            // здоровье заливает саму капсулу
+            Draw.capsule(g, x, y, w, 32, Math.round(w * health), 0x66000000 | accent);
+            face(g, client, entity, name, x + 10, y + 5, 22);
+            g.text(client.font, name, x + 40, y + 12, 0xFFFFFFFF, true);
+            g.text(client.font, hp, x + w - 14 - hpW, y + 12, 0xFFFFC4E6, true);
+            if (!extra.isEmpty()) g.text(client.font, extra, x + 14, y + 35, 0xFFC9CCDA, true);
+        } else {
+            Draw.round(g, x, y, w, h, 0xD90D0D15);
+            g.fill(x + 2, y - 2, x + w - 2, y + 3, 0x30000000 | accent);
+            g.fill(x + 3, y - 1, x + w - 3, y + 2, 0x70000000 | accent);
+            g.fill(x + 3, y, x + w - 3, y + 1, 0xFFFFFFFF);
+            g.text(client.font, name, x + 8, y + 9, 0xFFFFFFFF, true);
+            String percent = Math.round(health * 100) + "%";
+            g.pose().pushMatrix();
+            g.pose().translate(x + w - 8 - client.font.width(percent) * 1.6f, y + 6);
+            g.pose().scale(1.6f, 1.6f);
+            g.text(client.font, percent, 0, 0, 0xFFFFFFFF, true);
+            g.pose().popMatrix();
+            int step = (w - 20) / 10, filled = (int) Math.ceil(health * 10);
+            for (int i = 0; i < 10; i++) {
+                for (int row = 0; row < 8; row++) {
+                    int left = x + 8 + i * step + (7 - row) / 2;
+                    g.fill(left, y + 22 + row, left + step - 2, y + 23 + row, i < filled ? solid : 0x30FFFFFF);
+                }
+            }
+            g.text(client.font, hp, x + 8, y + 35, 0xFFC9CCDA, true);
+            if (!extra.isEmpty()) g.text(client.font, extra, x + 8, y + 46, 0xFF9A9AB0, true);
+        }
+        g.pose().popMatrix();
+    }
+
+    /** Карточка с головой игрока по его скину; у мобов вместо головы первая буква. */
+    private static void headCard(GuiGraphicsExtractor g, Minecraft client, LivingEntity entity, String name,
+                                 float health, int slide) {
+        String hp = String.format(Locale.ROOT, "%.1f HP", entity == null ? 20f : entity.getHealth());
+        String extra = details(client, entity);
         int w = Math.max(160, client.font.width(name) + client.font.width(hp) + 66);
         w = Math.max(w, client.font.width(extra) + 58);
         int h = 48;
@@ -218,14 +297,7 @@ final class Panels {
         for (int i = 3; i > 0; i--) {
             Draw.round(g, x + 8 - i, y + 8 - i, 32 + i * 2, 32 + i * 2, (70 - i * 18) << 24 | accent);
         }
-        // в редакторе HUD цели нет, поэтому показываем свою голову
-        LivingEntity face = entity == null ? client.player : entity;
-        if (face instanceof AbstractClientPlayer player) {
-            PlayerFaceExtractor.extractRenderState(g, player.getSkin(), x + 8, y + 8, 32);
-        } else {
-            g.fill(x + 8, y + 8, x + 40, y + 40, 0xFF000000 | accent);
-            g.centeredText(client.font, name.isEmpty() ? "?" : name.substring(0, 1), x + 24, y + 20, 0xFF101018);
-        }
+        face(g, client, entity, name, x + 8, y + 8, 32);
 
         int textY = extra.isEmpty() ? y + 13 : y + 8;
         g.text(client.font, name, x + 48, textY, 0xFFFFFFFF, true);
@@ -252,12 +324,12 @@ final class Panels {
             headCard(g, client, entity, name, health, slide);
             return;
         }
-        String hp = String.format(Locale.ROOT, "%.1f HP", entity == null ? 20f : entity.getHealth());
-        String extra = "";
-        if (entity != null && S.on("panel.dist")) {
-            extra += String.format(Locale.ROOT, "%.1f м  ", client.player.distanceTo(entity));
+        if (style >= 7) {
+            neonCard(g, client, entity, name, health, slide, style);
+            return;
         }
-        if (entity != null && S.on("panel.armor")) extra += "броня " + entity.getArmorValue();
+        String hp = String.format(Locale.ROOT, "%.1f HP", entity == null ? 20f : entity.getHealth());
+        String extra = details(client, entity);
         int w = Math.max(130, client.font.width(name) + client.font.width(hp) + 30);
         w = Math.max(w, client.font.width(extra) + 20);
         int h = switch (style) {
