@@ -67,6 +67,26 @@ public final class ViewModel {
         return S.on(prefix(main) + "on");
     }
 
+    public static boolean hideFire() {
+        return S.on("fire.hide");
+    }
+
+    public static boolean smallShield() {
+        return S.on("shield.on");
+    }
+
+    /** Уменьшает щит поверх настроек руки. */
+    public static void shield(PoseStack pose, int side) {
+        float px = side * 0.56f, py = -0.52f, pz = -0.72f, size = S.f("shield.size");
+        pose.translate(px, py - S.f("shield.y"), pz);
+        pose.scale(size, size, size);
+        pose.translate(-px, -py, -pz);
+    }
+
+    public static boolean emptyHand(boolean main) {
+        return S.on(prefix(main) + "empty");
+    }
+
     /** Фаза удара, которую получит ванильная анимация. */
     public static float vanillaSwing(boolean main, float swing) {
         String p = prefix(main);

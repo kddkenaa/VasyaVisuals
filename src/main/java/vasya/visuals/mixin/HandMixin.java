@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
 import vasya.visuals.ViewModel;
 
@@ -22,15 +23,19 @@ abstract class HandMixin {
                                  int light, Operation<Void> original) {
         boolean main = hand == InteractionHand.MAIN_HAND;
         var avatar = player.avatarRenderState;
-        if (avatar == null || !ViewModel.active(main)) {
+        boolean custom = avatar != null && ViewModel.active(main) && (!item.isEmpty() || ViewModel.emptyHand(main));
+        boolean shield = avatar != null && item.is(Items.SHIELD) && ViewModel.smallShield();
+        if (!custom && !shield) {
             original.call(player, state, partialTick, xRot, hand, swing, item, equip, pose, collector, light);
             return;
         }
         HumanoidArm arm = main ? avatar.mainArm : avatar.mainArm.getOpposite();
+        int side = arm == HumanoidArm.RIGHT ? 1 : -1;
         pose.pushPose();
-        ViewModel.apply(pose, main, arm == HumanoidArm.RIGHT ? 1 : -1, swing);
-        original.call(player, state, partialTick, xRot, hand, ViewModel.vanillaSwing(main, swing), item,
-                ViewModel.equip(main, equip), pose, collector, light);
+        if (custom) ViewModel.apply(pose, main, side, swing);
+        if (shield) ViewModel.shield(pose, side);
+        original.call(player, state, partialTick, xRot, hand, custom ? ViewModel.vanillaSwing(main, swing) : swing,
+                item, custom ? ViewModel.equip(main, equip) : equip, pose, collector, light);
         pose.popPose();
     }
 }

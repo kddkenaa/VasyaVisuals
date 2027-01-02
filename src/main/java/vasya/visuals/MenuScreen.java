@@ -289,7 +289,9 @@ final class MenuScreen extends Screen {
     private boolean chip(GuiGraphicsExtractor g, int x, int y, int w, String text, boolean selected) {
         boolean hover = inside(x, y, w, 16);
         Draw.round(g, x, y, w, 16, selected ? 0xFF000000 | Config.color(0) : hover ? 0xFF34344A : CARD_HOVER);
-        g.centeredText(font, fit(text, w - 4), x + w / 2, y + 4, selected ? 0xFF101018 : 0xFFFFFFFF);
+        String label = fit(text, w - 4);
+        // на яркой кнопке тёмный текст без тени, иначе буквы слипаются
+        g.text(font, label, x + (w - font.width(label)) / 2, y + 4, selected ? 0xFF101018 : 0xFFFFFFFF, !selected);
         return hover;
     }
 

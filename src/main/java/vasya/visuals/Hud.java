@@ -32,11 +32,12 @@ final class Hud {
     /** Цель, на которую смотрели последние две секунды, или null. */
     static LivingEntity currentTarget(Minecraft client) {
         if (client.hitResult instanceof EntityHitResult hit
-                && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()) {
+                && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()
+                && S.allowed("esp", living)) {
             return living;
         }
         boolean recent = shown != null && System.currentTimeMillis() - seen < 2000;
-        return recent && shown.isAlive() && !shown.isInvisible() && shown.level() == client.level ? shown : null;
+        return recent && S.allowed("esp", shown) && shown.isAlive() && !shown.isInvisible() && shown.level() == client.level ? shown : null;
     }
 
     /** Переводит сохранённую позицию в пиксели и запоминает рамку элемента. */
@@ -66,6 +67,7 @@ final class Hud {
         for (int[] box : bounds) box[2] = 0;
         if (client.gui.screen() instanceof MenuScreen menu && menu.hidesHud()) return;
 
+        Marks.hud(g, delta.getGameTimeDeltaPartialTick(false));
         if (Config.enabled[Config.LOWHP] && player.getHealth() <= S.f("low.hp")) lowHealth(g, now);
         if (Config.enabled[Config.ARMOR]) armor(g, client);
 
@@ -99,6 +101,7 @@ final class Hud {
         if (Config.enabled[Config.EFFECTS]) effects(g, client);
         if (Config.enabled[Config.COMPASS]) compass(g, client);
         if (Config.enabled[Config.CPS]) cps(g, client, now);
+        if (Config.enabled[Config.COOLDOWN]) cooldown(g, client);
         if (Config.enabled[Config.KILL]) flash(g, now);
         if (Config.enabled[Config.KILL] && S.on("kill.text")) killBanner(g, client, now);
     }
@@ -145,7 +148,8 @@ final class Hud {
 
     private static void target(GuiGraphicsExtractor g, Minecraft client, long now, float dt) {
         if (client.hitResult instanceof EntityHitResult hit
-                && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()) {
+                && hit.getEntity() instanceof LivingEntity living && !living.isInvisible()
+                && S.allowed("panel", living)) {
             if (living != shown) healthBar = fraction(living);
             shown = living;
             seen = now;
@@ -158,7 +162,7 @@ final class Hud {
             g.pose().popMatrix();
             return;
         }
-        boolean visible = shown != null && now - seen < 1200 && shown.isAlive() && !shown.isInvisible();
+        boolean visible = shown != null && S.allowed("panel", shown) && now - seen < 1200 && shown.isAlive() && !shown.isInvisible();
         targetAlpha += ((visible ? 1 : 0) - targetAlpha) * Math.min(1, dt * 10);
         if (shown == null || targetAlpha < 0.05f) return;
 
@@ -217,6 +221,7 @@ final class Hud {
             if (Math.abs(diff) > 70) continue;
             g.centeredText(client.font, sides[i], b[0] + 80 + (int) diff, b[1] + 5, 0xFFFFFFFF);
         }
+        Marks.compass(g, b[0] + 80, b[1] + 1);
         g.fill(b[0] + 80, b[1] + 15, b[0] + 81, b[1] + 18, 0xFF000000 | Config.color(0));
         g.pose().popMatrix();
     }
@@ -232,6 +237,22 @@ final class Hud {
         int[] b = at(g, Config.CPS, w, 18);
         Draw.panel(g, b[0], b[1], w, 18);
         g.text(client.font, text, b[0] + 7, b[1] + 5, 0xFFFFFFFF, true);
+        g.pose().popMatrix();
+    }
+
+    private static void cooldown(GuiGraphicsExtractor g, Minecraft client) {
+        float charge = Math.clamp(client.player.getAttackStrengthScale(0), 0f, 1f);
+        boolean preview = editing || client.gui.screen() instanceof MenuScreen;
+        if (preview) charge = (System.currentTimeMillis() % 1200) / 1200f;
+        else if (charge >= 1 && S.on("cd.hide")) return;
+        int w = S.i("cd.width"), h = S.i("cd.height");
+        int total = h + (S.on("cd.percent") ? 10 : 0);
+        int[] b = at(g, Config.COOLDOWN, w, total);
+        g.fill(b[0], b[1], b[0] + w, b[1] + h, 0x80000000);
+        g.fill(b[0], b[1], b[0] + Math.round(w * charge), b[1] + h, 0xFF000000 | S.rgb("cd", 0));
+        if (S.on("cd.percent")) {
+            g.centeredText(client.font, Math.round(charge * 100) + "%", b[0] + w / 2, b[1] + h + 2, 0xFFFFFFFF);
+        }
         g.pose().popMatrix();
     }
 

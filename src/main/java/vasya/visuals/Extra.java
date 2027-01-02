@@ -15,6 +15,7 @@ public final class Extra {
     private static final List<Fx> FX = new ArrayList<>();
     private static final Random RND = new Random();
     private static long screenKill;
+    private static int shownStyle = -1;
 
     private static S.Module find(int feature) {
         for (S.Module m : S.MODULES) if (m.feature == feature) return m;
@@ -189,7 +190,8 @@ public final class Extra {
     }
 
     private static boolean previewing(int feature) {
-        return !Hud.editing && MenuScreen.opened != null && MenuScreen.opened.feature == feature;
+        return !Hud.editing && Minecraft.getInstance().gui.screen() instanceof MenuScreen
+                && MenuScreen.opened != null && MenuScreen.opened.feature == feature;
     }
 
     static void hitmarker(GuiGraphicsExtractor g) {
@@ -225,9 +227,11 @@ public final class Extra {
             g.centeredText(Minecraft.getInstance().font, "Sky  " + Sky.name(), g.guiWidth() / 2, 24, 0xFFFFFFFF);
         }
         boolean preview = previewing(Config.KILL);
-        long age = System.currentTimeMillis() - screenKill;
-        if (preview && age > 1500) { screenKill = System.currentTimeMillis(); age = 0; }
         int style = S.i("kill.screen");
+        // в меню эффект показывается один раз, когда выбрали другой вариант
+        if (preview && shownStyle >= 0 && style != shownStyle) screenKill = System.currentTimeMillis();
+        shownStyle = preview ? style : -1;
+        long age = System.currentTimeMillis() - screenKill;
         if (style == 0 || age < 0 || age >= 900 || !preview && !Config.enabled[Config.KILL]) return;
         float t = age / 900f, fade = 1 - t;
         int rgb = Config.color(0) & 0xFFFFFF, w = g.guiWidth(), h = g.guiHeight();

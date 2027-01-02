@@ -1,6 +1,11 @@
 package vasya.visuals;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.minecraft.network.chat.Component;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -17,6 +22,24 @@ public class VasyaVisuals implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        Marks.load();
+
+        // команда нужна для кнопки "Поставить метку" в чате
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> dispatcher.register(
+                ClientCommands.literal("vmark")
+                        .then(ClientCommands.argument("x", IntegerArgumentType.integer())
+                        .then(ClientCommands.argument("y", IntegerArgumentType.integer())
+                        .then(ClientCommands.argument("z", IntegerArgumentType.integer())
+                        .then(ClientCommands.argument("dim", StringArgumentType.greedyString())
+                        .executes(context -> {
+                            Marks.add("Метка " + (Marks.ALL.size() + 1),
+                                    IntegerArgumentType.getInteger(context, "x"),
+                                    IntegerArgumentType.getInteger(context, "y"),
+                                    IntegerArgumentType.getInteger(context, "z"),
+                                    StringArgumentType.getString(context, "dim"));
+                            context.getSource().sendFeedback(Component.literal("Метка поставлена"));
+                            return 1;
+                        })))))));
 
         KeyMapping menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.vasyavisuals.menu", InputConstants.Type.KEYBOARD,
@@ -39,10 +62,14 @@ public class VasyaVisuals implements ClientModInitializer {
             }
             Effects.tick(client);
             World.tick(client);
+            Marks.tick(client);
         });
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (level.isClientSide()) Effects.hit(entity);
+            if (level.isClientSide()) {
+                Sounds.attack(entity);
+                Effects.hit(entity);
+            }
             return InteractionResult.PASS;
         });
     }

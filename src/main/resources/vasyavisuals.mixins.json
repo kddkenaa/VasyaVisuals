@@ -2,6 +2,15 @@
   "required": true,
   "package": "vasya.visuals.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["HandMixin", "SkyMixin", "FogMixin", "ClockMixin", "ChunkShaderMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "client": [
+    "HandMixin",
+    "SkyMixin",
+    "FogMixin",
+    "ClockMixin",
+    "ChunkShaderMixin",
+    "FireMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

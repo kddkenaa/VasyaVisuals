@@ -257,12 +257,13 @@ final class Effects {
     }
 
     static void hit(Entity entity) {
-        Extra.hit(entity);
-        if (entity instanceof LivingEntity living) {
+        if (entity instanceof LivingEntity living && S.allowed("kill", living)) {
             lastVictim = living;
             lastVictimTick = ticks;
         }
-        Hud.lastHit = System.currentTimeMillis();
+        if (S.allowed("mark", entity)) Hud.lastHit = System.currentTimeMillis();
+        if (!S.allowed("hit", entity)) return;
+        Extra.hit(entity);
         var level = Minecraft.getInstance().level;
         if (level == null || !Config.enabled[Config.BURST]) return;
         var random = level.getRandom();

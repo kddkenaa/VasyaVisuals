@@ -66,7 +66,7 @@ final class S {
         }
     }
 
-    static final String[] CATEGORIES = {"Руки", "Эффекты", "Бой", "Мир", "HUD", "Стиль"};
+    static final String[] CATEGORIES = {"Руки", "Эффекты", "Бой", "Мир", "HUD", "Стиль", "Метки"};
     private static final int HANDS = 0, FX = 1, COMBAT = 2, WORLD = 3, HUD = 4, STYLE = 5;
 
     static final List<Module> MODULES = new ArrayList<>();
@@ -85,6 +85,22 @@ final class S {
     static void set(String key, float value) {
         Opt o = ALL.get(key);
         o.value = Math.clamp(value, o.min, o.max);
+    }
+
+    static final String[] TARGETS = {"все", "только игроки", "только мобы"};
+
+    static void who(String prefix) {
+        pick(prefix + ".who", "На ком", 0, TARGETS);
+    }
+
+    /** NPC без записи в списке игроков считаются мобами. */
+    static boolean allowed(String prefix, net.minecraft.world.entity.Entity entity) {
+        int mode = i(prefix + ".who");
+        if (mode == 0) return true;
+        var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+        boolean player = entity instanceof net.minecraft.world.entity.player.Player
+                && connection != null && connection.getPlayerInfo(entity.getUUID()) != null;
+        return (mode == 1) == player;
     }
 
     static void module(int category, String name, String desc, int feature, String flag) {
@@ -177,6 +193,7 @@ final class S {
         flag(p + "equip", "Доставание предмета", true);
 
         group("Прочее", false);
+        flag(p + "empty", "Менять и пустую руку", false);
         button("Скопировать на другую руку", () -> ViewModel.copy(p, other));
     }
 
@@ -192,6 +209,7 @@ final class S {
 
         module(FX, "Убийство", "Эффект при победе", Config.KILL, null);
         group("Основное", true);
+        who("kill");
         pick("kill.sound", "Звук", 1, "нет", "опыт", "уровень", "колокол");
         num("kill.volume", "Громкость", 0.6f, 0.1f, 1, 0.1f).visible = () -> i("kill.sound") > 0;
         button("▶ Проверить эффект", Effects::test);
@@ -212,6 +230,7 @@ final class S {
 
         module(FX, "Удар", "Вспышка при атаке", Config.BURST, null);
         group("3D кольцо", true);
+        who("hit");
         flag("3d.hit", "Кольцо при ударе", true);
         group("Частицы", false);
         num("hit.count", "Пыль в сфере", 20, 0, 80, 2);
@@ -267,16 +286,19 @@ final class S {
 
         module(COMBAT, "Хитмаркер", "Крестик попадания", Config.HITMARKER, null);
         group("Вид", true);
+        who("mark");
         num("mark.size", "Длина", 4, 2, 12, 1);
         num("mark.gap", "Зазор", 4, 1, 12, 1);
         num("mark.time", "Время (мс)", 250, 100, 800, 25);
 
         module(COMBAT, "Панель цели", "Имя и здоровье", Config.TARGET, null);
         group("Вид", true);
+        who("panel");
         num("scale." + Config.TARGET, "Масштаб", 1, 0.5f, 2.5f, 0.05f);
 
         module(COMBAT, "Метка цели", "Кольцо вокруг моба", Config.ESP, null);
         group("3D кольцо", true);
+        who("esp");
         flag("3d.target", "Кольцо", true);
         num("3d.targetSpeed", "Скорость", 1, 0.2f, 4, 0.1f);
         group("Огоньки", false);
@@ -328,6 +350,12 @@ final class S {
         hudModule(Config.COMPASS, "Стороны света");
         hudModule(Config.CPS, "Клики в секунду");
         hudModule(Config.ARMOR, "Броня и прочность");
+        hudModule(Config.COOLDOWN, "Шкала заряда атаки");
+        num("cd.width", "Длина", 40, 16, 120, 2);
+        num("cd.height", "Толщина", 3, 1, 10, 1);
+        flag("cd.hide", "Прятать, когда заряжено", true);
+        flag("cd.percent", "Проценты", false);
+        color("cd", 0);
 
         module(STYLE, "Цвета темы", "Тема и перелив", -1, null);
         group("Тема", true);
@@ -350,5 +378,15 @@ final class S {
         num("3d.time", "Время вспышек (сек)", 0.8f, 0.3f, 3, 0.1f);
 
         Extra.setup();
+        Sounds.setup();
+        Marks.setup();
+
+        module(HANDS, "Щит и огонь", "Не закрывают обзор", -1, null);
+        group("Щит", true);
+        flag("shield.on", "Маленький щит", true);
+        num("shield.size", "Размер", 0.55f, 0.2f, 1, 0.05f);
+        num("shield.y", "Опустить", 0.1f, 0, 0.5f, 0.02f);
+        group("Огонь", true);
+        flag("fire.hide", "Убрать огонь с экрана", true);
     }
 }

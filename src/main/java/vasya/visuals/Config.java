@@ -17,15 +17,15 @@ final class Config {
             "Панель цели", "Хитмаркер", "Волна прыжка", "Взрыв удара", "Шлейф",
             "Подсветка цели", "Китайская шляпа", "Частицы в мире",
             "Эффекты зелий", "Компас", "CPS", "Прицел", "Эффект убийства", "Подсветка блока",
-            "Небо", "Туман", "Время и погода", "Броня", "Мало здоровья", "Чанки"};
+            "Небо", "Туман", "Время и погода", "Броня", "Мало здоровья", "Чанки", "Перезарядка"};
     static final int WATERMARK = 0, INFO = 1, LIST = 2, KEYS = 3, TARGET = 4,
             HITMARKER = 5, JUMP = 6, BURST = 7, TRAIL = 8,
             ESP = 9, HAT = 10, AMBIENT = 11,
             EFFECTS = 12, COMPASS = 13, CPS = 14, CROSSHAIR = 15, KILL = 16, BLOCK = 17,
-            SKY = 18, FOG = 19, TIME = 20, ARMOR = 21, LOWHP = 22, CHUNKS = 23;
+            SKY = 18, FOG = 19, TIME = 20, ARMOR = 21, LOWHP = 22, CHUNKS = 23, COOLDOWN = 24;
 
     /** Элементы HUD, которые можно двигать и масштабировать. */
-    static final int[] HUD_IDS = {WATERMARK, INFO, LIST, KEYS, TARGET, EFFECTS, COMPASS, CPS, ARMOR};
+    static final int[] HUD_IDS = {WATERMARK, INFO, LIST, KEYS, TARGET, EFFECTS, COMPASS, CPS, ARMOR, COOLDOWN};
     static String myPreset = "";
     static boolean panelRight;
 
@@ -43,6 +43,7 @@ final class Config {
         place(COMPASS, 0.5f, 0.01f);
         place(CPS, 0.01f, 0.12f);
         place(ARMOR, 0.65f, 0.93f);
+        place(COOLDOWN, 0.5f, 0.6f);
     }
 
     private static void place(int id, float x, float y) {
