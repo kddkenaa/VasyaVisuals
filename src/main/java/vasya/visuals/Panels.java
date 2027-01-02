@@ -2,6 +2,8 @@ package vasya.visuals;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -14,7 +16,7 @@ import java.util.Locale;
 /** Координаты, эффекты зелий и панель цели в нескольких вариантах. */
 final class Panels {
     private static final String[] INFO = {"строка", "столбик", "цветные оси", "крупные", "с направлением"};
-    private static final String[] TARGET = {"обычная", "компактная", "карточка", "неон", "процент", "сегменты"};
+    private static final String[] TARGET = {"обычная", "компактная", "карточка", "неон", "процент", "сегменты", "с головой"};
 
     static void setup() {
         for (var m : S.MODULES) {
@@ -195,10 +197,61 @@ final class Panels {
 
     // ---------- панель цели ----------
 
+    /** Карточка с головой игрока по его скину; у мобов вместо головы первая буква. */
+    private static void headCard(GuiGraphicsExtractor g, Minecraft client, LivingEntity entity, String name,
+                                 float health, int slide) {
+        String hp = String.format(Locale.ROOT, "%.1f HP", entity == null ? 20f : entity.getHealth());
+        String extra = "";
+        if (entity != null && S.on("panel.dist")) {
+            extra += String.format(Locale.ROOT, "%.1f м  ", client.player.distanceTo(entity));
+        }
+        if (entity != null && S.on("panel.armor")) extra += "броня " + entity.getArmorValue();
+        int w = Math.max(160, client.font.width(name) + client.font.width(hp) + 66);
+        w = Math.max(w, client.font.width(extra) + 58);
+        int h = 48;
+        int[] b = Hud.at(g, Config.TARGET, w, h);
+        int x = b[0] + slide, y = b[1];
+        int accent = Config.color(0);
+        Draw.round(g, x, y, w, h, S.i("ui.alpha") << 24);
+
+        // неоновый ореол вокруг головы
+        for (int i = 3; i > 0; i--) {
+            Draw.round(g, x + 8 - i, y + 8 - i, 32 + i * 2, 32 + i * 2, (70 - i * 18) << 24 | accent);
+        }
+        // в редакторе HUD цели нет, поэтому показываем свою голову
+        LivingEntity face = entity == null ? client.player : entity;
+        if (face instanceof AbstractClientPlayer player) {
+            PlayerFaceExtractor.extractRenderState(g, player.getSkin(), x + 8, y + 8, 32);
+        } else {
+            g.fill(x + 8, y + 8, x + 40, y + 40, 0xFF000000 | accent);
+            g.centeredText(client.font, name.isEmpty() ? "?" : name.substring(0, 1), x + 24, y + 20, 0xFF101018);
+        }
+
+        int textY = extra.isEmpty() ? y + 13 : y + 8;
+        g.text(client.font, name, x + 48, textY, 0xFFFFFFFF, true);
+        g.text(client.font, hp, x + w - 8 - client.font.width(hp), textY, 0xFFFFC4E6, true);
+        if (!extra.isEmpty()) g.text(client.font, extra, x + 48, y + 20, 0xFF9A9AB0, true);
+
+        // полоска здоровья: цветной ореол и белое ядро
+        int barX = x + 48, barY = y + 32, full = w - 56, fill = Math.round(full * health);
+        g.fill(barX, barY, barX + full, barY + 4, 0x30FFFFFF);
+        if (fill > 0) {
+            g.fill(barX - 1, barY - 2, barX + fill + 1, barY + 6, 0x28000000 | accent);
+            g.fill(barX, barY - 1, barX + fill, barY + 5, 0x50000000 | accent);
+            g.fill(barX, barY, barX + fill, barY + 4, 0xFF000000 | accent);
+            g.fill(barX, barY + 1, barX + fill, barY + 2, 0xC0FFFFFF);
+        }
+        g.pose().popMatrix();
+    }
+
     /** x смещён на анимацию появления; health — плавная доля здоровья 0..1. */
     static void target(GuiGraphicsExtractor g, Minecraft client, LivingEntity entity, String name,
                        float health, int slide) {
         int style = S.i("panel.style");
+        if (style == 6) {
+            headCard(g, client, entity, name, health, slide);
+            return;
+        }
         String hp = String.format(Locale.ROOT, "%.1f HP", entity == null ? 20f : entity.getHealth());
         String extra = "";
         if (entity != null && S.on("panel.dist")) {
