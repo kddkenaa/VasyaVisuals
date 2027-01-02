@@ -26,7 +26,7 @@ final class Hud {
     private static long seen;
     private static float targetAlpha;
     private static float healthBar = 1;
-    private static final float[] keyGlow = new float[5];
+    private static final float[] keyGlow = new float[7];
     private static long lastFrame = System.currentTimeMillis();
 
     /** Цель, на которую смотрели последние две секунды, или null. */
@@ -41,9 +41,10 @@ final class Hud {
     }
 
     /** Переводит сохранённую позицию в пиксели и запоминает рамку элемента. */
-    private static int[] at(GuiGraphicsExtractor g, int id, int w, int h) {
+    static int[] at(GuiGraphicsExtractor g, int id, int w, int h) {
         int[] box = bounds[id];
         float scale = S.f("scale." + id);
+        Draw.style = S.ALL.containsKey("bg." + id) ? S.i("bg." + id) : 0;
         int sw = (int) (w * scale), sh = (int) (h * scale);
         box[0] = (int) (Config.posX[id] * Math.max(0, g.guiWidth() - sw));
         box[1] = (int) (Config.posY[id] * Math.max(0, g.guiHeight() - sh));
@@ -73,7 +74,12 @@ final class Hud {
 
         if (Config.enabled[Config.WATERMARK]) {
             var info = client.getConnection() == null ? null : client.getConnection().getPlayerInfo(player.getUUID());
-            String text = client.getFps() + " fps   " + (info == null ? 0 : info.getLatency()) + " ms";
+            List<String> parts = new ArrayList<>();
+            if (S.on("wm.name")) parts.add("VasyaVisuals");
+            if (S.on("wm.fps")) parts.add(client.getFps() + " fps");
+            if (S.on("wm.ping")) parts.add((info == null ? 0 : info.getLatency()) + " ms");
+            if (S.on("wm.clock")) parts.add(java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")));
+            String text = parts.isEmpty() ? "VasyaVisuals" : String.join("   ", parts);
             int w = client.font.width(text) + 14;
             int[] b = at(g, Config.WATERMARK, w, 18);
             Draw.panel(g, b[0], b[1], w, 18);
@@ -81,24 +87,13 @@ final class Hud {
             g.pose().popMatrix();
         }
 
-        if (Config.enabled[Config.INFO]) {
-            String xyz = String.format(Locale.ROOT, "XYZ  %.0f  %.0f  %.0f", player.getX(), player.getY(), player.getZ());
-            var motion = player.getDeltaMovement();
-            String speed = String.format(Locale.ROOT, "%.1f блок/с", Math.hypot(motion.x, motion.z) * 20);
-            int w = Math.max(client.font.width(xyz), client.font.width(speed)) + 14;
-            int[] b = at(g, Config.INFO, w, 30);
-            int y = b[1];
-            Draw.panel(g, b[0], y, w, 30);
-            g.text(client.font, xyz, b[0] + 7, y + 7, 0xFFFFFFFF, true);
-            g.text(client.font, speed, b[0] + 7, y + 18, 0xFF000000 | Config.color(0.2f), true);
-            g.pose().popMatrix();
-        }
+        if (Config.enabled[Config.INFO]) Panels.info(g, client);
 
         if (Config.enabled[Config.LIST]) list(g, client);
         if (Config.enabled[Config.KEYS]) keys(g, client, dt);
         if (Config.enabled[Config.TARGET]) target(g, client, now, dt);
         if (Config.enabled[Config.HITMARKER]) Extra.hitmarker(g);
-        if (Config.enabled[Config.EFFECTS]) effects(g, client);
+        if (Config.enabled[Config.EFFECTS]) Panels.effects(g, client);
         if (Config.enabled[Config.COMPASS]) compass(g, client);
         if (Config.enabled[Config.CPS]) cps(g, client, now);
         if (Config.enabled[Config.COOLDOWN]) cooldown(g, client);
@@ -119,8 +114,10 @@ final class Hud {
         for (String name : names) {
             int w = client.font.width(name) + 10;
             int x = b[0] + widest - 1 - w;
-            int color = 0xFFE8E8EE;
-            g.fill(x + w, y + 2, x + w + 1, y + 10, 0xFF000000 | Config.color(0));
+            int style = S.i("list.style");
+            int color = style == 2 ? 0xFF000000 | Config.color(y / 300f) : 0xFFE8E8EE;
+            if (style == 0) g.fill(x + w, y + 2, x + w + 1, y + 10, 0xFF000000 | Config.color(0));
+            if (style == 1) g.fill(x, y, x + w, y + 12, S.i("ui.alpha") << 24);
             g.text(client.font, name, x + 5, y + 2, color, true);
             y += 12;
         }
@@ -129,18 +126,22 @@ final class Hud {
 
     private static void keys(GuiGraphicsExtractor g, Minecraft client, float dt) {
         var o = client.options;
-        KeyMapping[] keys = {o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump};
-        String[] labels = {"W", "A", "S", "D", "———"};
-        int[] b = at(g, Config.KEYS, 64, 64);
-        int x = b[0], y = b[1];
-        int[][] box = {{22, 0, 20}, {0, 22, 20}, {22, 22, 20}, {44, 22, 20}, {0, 44, 64}};
+        KeyMapping[] keys = {o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump, o.keyAttack, o.keyUse};
+        String[] labels = {"W", "A", "S", "D", "———", "ЛКМ", "ПКМ"};
+        boolean space = S.on("keys.space"), mouse = S.on("keys.mouse");
+        int mouseY = space ? 66 : 44;
+        int[][] box = {{22, 0, 20}, {0, 22, 20}, {22, 22, 20}, {44, 22, 20}, {0, 44, 64}, {0, mouseY, 31}, {33, mouseY, 31}};
+        int[] b = at(g, Config.KEYS, 64, mouse ? mouseY + 20 : space ? 64 : 42);
         for (int i = 0; i < keys.length; i++) {
+            if (i == 4 && !space || i > 4 && !mouse) continue;
+            if (i >= keyGlow.length) break;
             float goal = keys[i].isDown() ? 1 : 0;
             keyGlow[i] += (goal - keyGlow[i]) * Math.min(1, dt * 18);
-            int bx = x + box[i][0], by = y + box[i][1], w = box[i][2];
-            Draw.round(g, bx, by, w, 20, 0x60000000);
-            int alpha = (int) (keyGlow[i] * 110);
-            if (alpha > 4) Draw.round(g, bx, by, w, 20, alpha << 24 | 0xFFFFFF);
+            int bx = b[0] + box[i][0], by = b[1] + box[i][1], w = box[i][2];
+            Draw.round(g, bx, by, w, 20, S.i("keys.alpha") << 24);
+            int alpha = (int) (keyGlow[i] * 140);
+            int tint = S.on("keys.theme") ? Config.color(i * 0.1f) : 0xFFFFFF;
+            if (alpha > 4) Draw.round(g, bx, by, w, 20, alpha << 24 | tint);
             g.centeredText(client.font, labels[i], bx + w / 2, by + 6, 0xFFFFFFFF);
         }
         g.pose().popMatrix();
@@ -155,11 +156,7 @@ final class Hud {
             seen = now;
         }
         if (editing) {
-            int[] b = at(g, Config.TARGET, 120, 32);
-            Draw.panel(g, b[0], b[1], 120, 32);
-            g.text(client.font, "Панель цели", b[0] + 8, b[1] + 8, 0xFFFFFFFF, true);
-            Draw.gradient(g, b[0] + 8, b[1] + 23, 80, 2);
-            g.pose().popMatrix();
+            Panels.target(g, client, null, "Панель цели", 0.7f, 0);
             return;
         }
         boolean visible = shown != null && S.allowed("panel", shown) && now - seen < 1200 && shown.isAlive() && !shown.isInvisible();
@@ -167,68 +164,38 @@ final class Hud {
         if (shown == null || targetAlpha < 0.05f) return;
 
         healthBar += (fraction(shown) - healthBar) * Math.min(1, dt * 8);
-        String name = shown.getName().getString();
-        // ширина с запасом под имя и здоровье в одной строке
-        String health = String.format(Locale.ROOT, "%.1f HP", shown.getHealth());
-        int w = Math.max(120, client.font.width(name) + 70);
-        // панель плавно выезжает на своё место
-        int[] b = at(g, Config.TARGET, w, 32);
-        int x = b[0] + (int) ((1 - targetAlpha) * 30);
-        int y = b[1];
-        Draw.panel(g, x, y, w, 32);
-        g.text(client.font, name, x + 8, y + 8, 0xFFFFFFFF, true);
-        g.text(client.font, health, x + w - 8 - client.font.width(health), y + 8, 0xFFB8B8C8, true);
-        g.fill(x + 8, y + 23, x + w - 8, y + 25, 0x40FFFFFF);
-        int bar = (int) ((w - 16) * healthBar);
-        if (bar > 0) Draw.gradient(g, x + 8, y + 23, bar, 2);
-        g.pose().popMatrix();
+        Panels.target(g, client, shown, shown.getName().getString(), Math.clamp(healthBar, 0f, 1f),
+                (int) ((1 - targetAlpha) * 30));
     }
 
     private static float fraction(LivingEntity entity) {
         return Math.clamp(entity.getHealth() / entity.getMaxHealth(), 0f, 1f);
     }
 
-    private static void effects(GuiGraphicsExtractor g, Minecraft client) {
-        List<String> lines = new ArrayList<>();
-        for (var effect : client.player.getActiveEffects()) {
-            int seconds = effect.getDuration() / 20;
-            String time = effect.isInfiniteDuration() ? "∞" : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-            String level = effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "";
-            lines.add(effect.getEffect().value().getDisplayName().getString() + level + "  " + time);
-        }
-        if (lines.isEmpty() && editing) lines.add("Эффекты зелий");
-        if (lines.isEmpty()) return;
-        int w = 14;
-        for (String line : lines) w = Math.max(w, client.font.width(line) + 14);
-        int[] b = at(g, Config.EFFECTS, w, lines.size() * 11 + 8);
-        Draw.panel(g, b[0], b[1], w, b[3]);
-        int y = b[1] + 5;
-        for (String line : lines) {
-            g.text(client.font, line, b[0] + 7, y, 0xFFFFFFFF, true);
-            y += 11;
-        }
-        g.pose().popMatrix();
-    }
-
     private static void compass(GuiGraphicsExtractor g, Minecraft client) {
-        int[] b = at(g, Config.COMPASS, 160, 18);
-        Draw.panel(g, b[0], b[1], 160, 18);
+        int width = S.i("compass.width"), half = width / 2;
+        int[] b = at(g, Config.COMPASS, width, 18);
+        Draw.panel(g, b[0], b[1], width, 18);
         float yaw = client.player.getYRot();
         String[] sides = {"Ю", "ЮЗ", "З", "СЗ", "С", "СВ", "В", "ЮВ"};
         for (int i = 0; i < sides.length; i++) {
             // разница между стороной света и взглядом в пределах -180..180
             float diff = ((i * 45 - yaw) % 360 + 540) % 360 - 180;
-            if (Math.abs(diff) > 70) continue;
-            g.centeredText(client.font, sides[i], b[0] + 80 + (int) diff, b[1] + 5, 0xFFFFFFFF);
+            if (Math.abs(diff) > half - 10) continue;
+            g.centeredText(client.font, sides[i], b[0] + half + (int) diff, b[1] + 5, 0xFFFFFFFF);
         }
-        Marks.compass(g, b[0] + 80, b[1] + 1);
-        g.fill(b[0] + 80, b[1] + 15, b[0] + 81, b[1] + 18, 0xFF000000 | Config.color(0));
+        Marks.compass(g, b[0] + half, b[1] + 1, half - 5);
+        if (S.on("compass.deg")) {
+            g.centeredText(client.font, Math.floorMod(Math.round(yaw) + 180, 360) + "°", b[0] + half, b[1] + 20, 0xFFFFFFFF);
+        }
+        g.fill(b[0] + half, b[1] + 15, b[0] + half + 1, b[1] + 18, 0xFF000000 | Config.color(0));
         g.pose().popMatrix();
     }
 
     private static void cps(GuiGraphicsExtractor g, Minecraft client, long now) {
         // считается по кадрам, поэтому очень быстрые клики при низком FPS могут теряться
-        boolean down = client.options.keyAttack.isDown();
+        boolean down = client.options.keyAttack.isDown()
+                || S.on("cps.right") && client.options.keyUse.isDown();
         if (down && !attackWasDown) clicks.add(now);
         attackWasDown = down;
         clicks.removeIf(time -> now - time > 1000);
@@ -281,13 +248,32 @@ final class Hud {
         boolean any = editing;
         for (var slot : slots) any |= !client.player.getItemBySlot(slot).isEmpty();
         if (!any) return;
-        int[] b = at(g, Config.ARMOR, 80, 22);
-        Draw.panel(g, b[0], b[1], 80, 22);
+        boolean vertical = S.on("armor.vertical"), percent = S.on("armor.percent");
+        int cellW = vertical ? (percent ? 50 : 22) : (percent ? 28 : 19);
+        int cellH = vertical ? 19 : (percent ? 30 : 22);
+        int w = vertical ? cellW : cellW * 4 + 4, h = vertical ? cellH * 4 + 4 : cellH;
+        int[] b = at(g, Config.ARMOR, w, h);
+        Draw.panel(g, b[0], b[1], w, h);
         for (int i = 0; i < slots.length; i++) {
             var stack = client.player.getItemBySlot(slots[i]);
             if (stack.isEmpty()) continue;
-            g.item(stack, b[0] + 3 + i * 19, b[1] + 3);
-            g.itemDecorations(client.font, stack, b[0] + 3 + i * 19, b[1] + 3);
+            int x = b[0] + 3 + (vertical ? 0 : i * cellW), y = b[1] + 3 + (vertical ? i * cellH : 0);
+            g.item(stack, x, y);
+            g.itemDecorations(client.font, stack, x, y);
+            if (S.on("armor.warn") && stack.isDamageableItem()
+                    && (stack.getMaxDamage() - stack.getDamageValue()) * 100 <= stack.getMaxDamage() * S.i("armor.limit")
+                    && System.currentTimeMillis() % 700 < 500) {
+                // маленькие знаки прямо над предметом
+                g.pose().pushMatrix();
+                g.pose().translate(x + 8, y - 6);
+                g.pose().scale(0.75f, 0.75f);
+                g.centeredText(client.font, "!!!", 0, 0, 0xFFFF4040);
+                g.pose().popMatrix();
+            }
+            if (percent && stack.isDamageableItem()) {
+                String text = (stack.getMaxDamage() - stack.getDamageValue()) * 100 / stack.getMaxDamage() + "%";
+                g.text(client.font, text, x + (vertical ? 20 : -1), y + (vertical ? 5 : 18), 0xFFFFFFFF, true);
+            }
         }
         g.pose().popMatrix();
     }

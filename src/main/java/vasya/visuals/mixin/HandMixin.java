@@ -23,7 +23,8 @@ abstract class HandMixin {
                                  int light, Operation<Void> original) {
         boolean main = hand == InteractionHand.MAIN_HAND;
         var avatar = player.avatarRenderState;
-        boolean custom = avatar != null && ViewModel.active(main) && (!item.isEmpty() || ViewModel.emptyHand(main));
+        boolean custom = avatar != null && ViewModel.active(main) && (!item.isEmpty() || ViewModel.emptyHand(main))
+                && !(item.is(Items.SHIELD) && ViewModel.skipShield(main));
         boolean shield = avatar != null && item.is(Items.SHIELD) && ViewModel.smallShield();
         if (!custom && !shield) {
             original.call(player, state, partialTick, xRot, hand, swing, item, equip, pose, collector, light);

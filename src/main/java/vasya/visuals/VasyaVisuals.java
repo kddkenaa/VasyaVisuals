@@ -63,6 +63,7 @@ public class VasyaVisuals implements ClientModInitializer {
             Effects.tick(client);
             World.tick(client);
             Marks.tick(client);
+            Cosmetics.tick(client);
         });
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {

@@ -2,6 +2,7 @@ package vasya.visuals;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -33,6 +34,40 @@ final class MenuScreen extends Screen {
     private long lastFrame = System.currentTimeMillis();
     private float dt;
 
+    private static String query = "";
+    private EditBox search;
+    private long switched = System.currentTimeMillis();
+
+    @Override
+    protected void init() {
+        search = new EditBox(font, 0, 0, 120, 16, Component.literal("Поиск"));
+        search.setHint(Component.literal("Поиск..."));
+        search.setValue(query);
+        search.setResponder(text -> {
+            query = text;
+            scroll = 0;
+            switched = System.currentTimeMillis();
+        });
+        search.visible = false;
+        addWidget(search);
+    }
+
+    /** Ищет в названии, описании и названиях настроек. */
+    private static boolean found(S.Module m) {
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        if ((m.name + " " + m.desc).toLowerCase(Locale.ROOT).contains(q)) return true;
+        for (var group : m.groups) {
+            for (var o : group.opts) {
+                if (o.name.toLowerCase(Locale.ROOT).contains(q)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean shows(S.Module m) {
+        return query.isBlank() ? m.category == category : found(m);
+    }
+
     MenuScreen() {
         super(Component.literal("VasyaVisuals"));
     }
@@ -49,7 +84,17 @@ final class MenuScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        boolean searching = !editing && opened == null;
+        search.visible = searching;
         content(g, mouseX, mouseY, delta);
+        if (searching) {
+            // поле стоит в шапке окна и уменьшается вместе с ним
+            int w = Math.round(width / scale), h = Math.round(height / scale);
+            search.setX(Math.round(((w - WIN_W) / 2 + WIN_W - 130) * scale));
+            search.setY(Math.round(((h - WIN_H) / 2 + 9) * scale));
+            search.setWidth(Math.round(120 * scale));
+            search.extractRenderState(g, mouseX, mouseY, delta);
+        }
         Extra.overlay(this, g);
     }
 
@@ -116,6 +161,8 @@ final class MenuScreen extends Screen {
             if (hover && left && category != i) {
                 category = i;
                 scroll = 0;
+                search.setValue("");
+                switched = System.currentTimeMillis();
                 return;
             }
         }
@@ -123,12 +170,10 @@ final class MenuScreen extends Screen {
 
         int gx = x + SIDE + 10, gy = y + 32;
         int cardW = (WIN_W - SIDE - 26) / 2, cardH = 34;
-        g.text(font, S.CATEGORIES[category], gx, y + 13, 0xFFFFFFFF, true);
-        String hint = "нажми на карточку: настройки";
-        g.text(font, hint, x + WIN_W - 10 - font.width(hint), y + 13, MUTED, false);
+        g.text(font, query.isBlank() ? S.CATEGORIES[category] : "Найдено", gx, y + 13, 0xFFFFFFFF, true);
 
         int count = 0;
-        for (var m : S.MODULES) if (m.category == category) count++;
+        for (var m : S.MODULES) if (shows(m)) count++;
         int view = WIN_H - 40;
         scroll = Math.clamp(scroll, 0, Math.max(0, (count + 1) / 2 * (cardH + 5) - view));
 
@@ -136,8 +181,11 @@ final class MenuScreen extends Screen {
         g.enableScissor(gx, gy, x + WIN_W - 6, gy + view);
         int n = 0;
         for (var m : S.MODULES) {
-            if (m.category != category) continue;
+            if (!shows(m)) continue;
             int cx = gx + (n % 2) * (cardW + 6), cy = gy + n / 2 * (cardH + 5) - Math.round(scroll);
+            // карточки выезжают по очереди
+            float in = Math.clamp((System.currentTimeMillis() - switched - n * 25L) / 180f, 0f, 1f);
+            cx += Math.round((1 - in) * (1 - in) * 40);
             n++;
             boolean hover = inside(cx, cy, cardW, cardH) && my >= gy && my < gy + view;
             boolean on = m.isOn();
@@ -322,6 +370,10 @@ final class MenuScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (search.visible && search.isMouseOver(event.x(), event.y())) {
+            return super.mouseClicked(event, doubleClick);
+        }
+        setFocused(null);
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             mouseDown = true;
             leftClick = true;

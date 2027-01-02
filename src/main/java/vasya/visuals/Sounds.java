@@ -7,16 +7,51 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
-/** Мягкий звук при критическом ударе. */
+import java.util.function.Supplier;
+
+/** Свой звук критического удара вместо обычного. */
 final class Sounds {
+    private record Choice(String name, Supplier<SoundEvent> sound) {}
+
+    private static final Choice[] CHOICES = {
+            new Choice("колокольчик", () -> SoundEvents.NOTE_BLOCK_CHIME.value()),
+            new Choice("звоночек", () -> SoundEvents.NOTE_BLOCK_BELL.value()),
+            new Choice("арфа", () -> SoundEvents.NOTE_BLOCK_HARP.value()),
+            new Choice("флейта", () -> SoundEvents.NOTE_BLOCK_FLUTE.value()),
+            new Choice("плинк", () -> SoundEvents.NOTE_BLOCK_PLING.value()),
+            new Choice("ксилофон", () -> SoundEvents.NOTE_BLOCK_XYLOPHONE.value()),
+            new Choice("металлофон", () -> SoundEvents.NOTE_BLOCK_IRON_XYLOPHONE.value()),
+            new Choice("8 бит", () -> SoundEvents.NOTE_BLOCK_BIT.value()),
+            new Choice("хрусталь", () -> SoundEvents.AMETHYST_BLOCK_CHIME),
+            new Choice("кристалл", () -> SoundEvents.AMETHYST_CLUSTER_BREAK),
+            new Choice("стекло", () -> SoundEvents.GLASS_BREAK),
+            new Choice("искорка", () -> SoundEvents.EXPERIENCE_ORB_PICKUP),
+            new Choice("попадание", () -> SoundEvents.ARROW_HIT_PLAYER),
+            new Choice("салют", () -> SoundEvents.FIREWORK_ROCKET_TWINKLE),
+            new Choice("чары", () -> SoundEvents.ENCHANTMENT_TABLE_USE),
+            new Choice("колокол", () -> SoundEvents.BELL_BLOCK),
+            new Choice("уровень", () -> SoundEvents.PLAYER_LEVELUP),
+            new Choice("наковальня", () -> SoundEvents.ANVIL_LAND)};
+
     static void setup() {
-        S.module(2, "Звук крита", "Нежный дзынь", -1, "crit.on");
+        String[] names = new String[CHOICES.length];
+        for (int i = 0; i < names.length; i++) names[i] = CHOICES[i].name();
+        S.module(2, "Звук крита", "Свой вместо обычного", -1, "crit.on");
         S.group("Основное", true);
         S.flag("crit.on", "Звук крита", true);
-        S.pick("crit.sound", "Звук", 0, "хрусталь", "колокольчик", "искорка");
-        S.num("crit.volume", "Громкость", 0.6f, 0.1f, 1, 0.1f);
+        S.flag("crit.mute", "Убрать обычный звук", true);
+        // новые ключи, чтобы старый выбор не указывал на другой звук
+        S.pick("crit.kind", "Звук (нажимай < >)", 0, names);
+        S.num("crit.volume", "Громкость", 1, 0.1f, 1, 0.1f);
+        S.num("crit.layers", "Усиление", 2, 1, 5, 1);
         S.num("crit.pitch", "Высота тона", 1.2f, 0.5f, 2, 0.1f);
         S.button("▶ Послушать", Sounds::play);
+    }
+
+    private static long lastCrit;
+
+    static boolean justCrit() {
+        return System.currentTimeMillis() - lastCrit < 1000;
     }
 
     static void attack(Entity target) {
@@ -26,16 +61,18 @@ final class Sounds {
         boolean crit = player.getAttackStrengthScale(0.5f) > 0.9f && player.fallDistance > 0
                 && !player.onGround() && !player.onClimbable() && !player.isInWater()
                 && !player.isPassenger() && !player.isSprinting();
-        if (crit) play();
+        if (crit) {
+            lastCrit = System.currentTimeMillis();
+            play();
+        }
     }
 
     private static void play() {
-        SoundEvent sound = switch (S.i("crit.sound")) {
-            case 1 -> SoundEvents.NOTE_BLOCK_CHIME.value();
-            case 2 -> SoundEvents.EXPERIENCE_ORB_PICKUP;
-            default -> SoundEvents.AMETHYST_BLOCK_CHIME;
-        };
-        Minecraft.getInstance().getSoundManager()
-                .play(SimpleSoundInstance.forUI(sound, S.f("crit.pitch"), S.f("crit.volume")));
+        SoundEvent sound = CHOICES[S.i("crit.kind")].sound().get();
+        // одинаковые звуки разом складываются и звучат громче
+        for (int i = 0; i < S.i("crit.layers"); i++) {
+            Minecraft.getInstance().getSoundManager()
+                    .play(SimpleSoundInstance.forUI(sound, S.f("crit.pitch"), S.f("crit.volume")));
+        }
     }
 }

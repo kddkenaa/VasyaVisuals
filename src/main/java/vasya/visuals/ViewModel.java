@@ -67,6 +67,29 @@ public final class ViewModel {
         return S.on(prefix(main) + "on");
     }
 
+    public static boolean skipShield(boolean main) {
+        return S.on(prefix(main) + "noshield");
+    }
+
+    /** Обычный звук крита рядом с собой глушится, когда включён свой. */
+    public static boolean muteSound(net.minecraft.sounds.SoundEvent sound, double x, double y, double z) {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        return player != null && sound == net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_CRIT
+                && S.on("crit.on") && S.on("crit.mute") && Sounds.justCrit() && player.distanceToSqr(x, y, z) < 2.25;
+    }
+
+    public static boolean hideArmor(net.minecraft.world.entity.LivingEntity entity,
+                                    net.minecraft.world.entity.EquipmentSlot slot) {
+        if (entity != net.minecraft.client.Minecraft.getInstance().player || !S.on("hide.on")) return false;
+        return switch (slot) {
+            case HEAD -> S.on("hide.head");
+            case CHEST -> S.on("hide.chest");
+            case LEGS -> S.on("hide.legs");
+            case FEET -> S.on("hide.feet");
+            default -> false;
+        };
+    }
+
     public static boolean hideFire() {
         return S.on("fire.hide");
     }
@@ -78,7 +101,7 @@ public final class ViewModel {
     /** Уменьшает щит поверх настроек руки. */
     public static void shield(PoseStack pose, int side) {
         float px = side * 0.56f, py = -0.52f, pz = -0.72f, size = S.f("shield.size");
-        pose.translate(px, py - S.f("shield.y"), pz);
+        pose.translate(px, py + S.f("shield.lift"), pz);
         pose.scale(size, size, size);
         pose.translate(-px, -py, -pz);
     }

@@ -182,7 +182,7 @@ final class Marks {
     }
 
     /** Точки меток поверх компаса; cx — его середина. */
-    static void compass(GuiGraphicsExtractor g, int cx, int y) {
+    static void compass(GuiGraphicsExtractor g, int cx, int y, int reach) {
         var player = Minecraft.getInstance().player;
         if (!S.on("marks.on") || !S.on("marks.compass")) return;
         for (int n = 0; n < ALL.size(); n++) {
@@ -190,7 +190,7 @@ final class Marks {
             if (!here(m)) continue;
             double bearing = Math.toDegrees(Math.atan2(-(m.x() + 0.5 - player.getX()), m.z() + 0.5 - player.getZ()));
             double diff = ((bearing - player.getYRot()) % 360 + 540) % 360 - 180;
-            if (Math.abs(diff) > 75) continue;
+            if (Math.abs(diff) > reach) continue;
             g.fill(cx + (int) diff - 1, y, cx + (int) diff + 2, y + 3, 0xFF000000 | COLORS[n % COLORS.length]);
         }
     }

@@ -193,6 +193,7 @@ final class S {
         flag(p + "equip", "Доставание предмета", true);
 
         group("Прочее", false);
+        flag(p + "noshield", "Не менять щит", true);
         flag(p + "empty", "Менять и пустую руку", false);
         button("Скопировать на другую руку", () -> ViewModel.copy(p, other));
     }
@@ -380,12 +381,23 @@ final class S {
         Extra.setup();
         Sounds.setup();
         Marks.setup();
+        Panels.setup();
+        Cosmetics.setup();
 
-        module(HANDS, "Щит и огонь", "Не закрывают обзор", -1, null);
+        module(HANDS, "Щит", "Не закрывает обзор", -1, null);
         group("Щит", true);
         flag("shield.on", "Маленький щит", true);
         num("shield.size", "Размер", 0.55f, 0.2f, 1, 0.05f);
-        num("shield.y", "Опустить", 0.1f, 0, 0.5f, 0.02f);
+        num("shield.lift", "Выше / ниже", 0.08f, -0.4f, 0.5f, 0.02f);
+        module(HANDS, "Скрыть свою броню", "Видно твой скин", -1, "hide.on");
+        group("Что скрывать", true);
+        flag("hide.on", "Скрывать броню", false);
+        flag("hide.head", "Шлем", true);
+        flag("hide.chest", "Нагрудник и элитры", true);
+        flag("hide.legs", "Штаны", true);
+        flag("hide.feet", "Ботинки", true);
+
+        module(HANDS, "Огонь", "Не закрывает обзор", -1, "fire.hide");
         group("Огонь", true);
         flag("fire.hide", "Убрать огонь с экрана", true);
     }

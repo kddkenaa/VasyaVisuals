@@ -8,7 +8,9 @@
     "FogMixin",
     "ClockMixin",
     "ChunkShaderMixin",
-    "FireMixin"
+    "FireMixin",
+    "CritSoundMixin",
+    "ArmorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -52,6 +52,7 @@ final class Shapes {
         var mesh = new Mesh(camera);
         Sky.draw(mesh);
         Extra.shapes(mesh, partial);
+        Cosmetics.draw(mesh, partial);
 
         float life = S.f("3d.time") * 1000;
         bursts.removeIf(b -> now - b.start() > life);
@@ -160,6 +161,14 @@ final class Shapes {
             vertices.add(vc);
             vertices.add(vb);
             vertices.add(va);
+        }
+
+        /** Двусторонний четырёхугольник своим цветом (ARGB), а не общим цветом 3D. */
+        void tint(Vec3 a, Vec3 b, Vec3 c, Vec3 d, int argb) {
+            Vec3[] p = {a, b, c, d, d, c, b, a};
+            for (var v : p) {
+                raw((float) (v.x - camera.x), (float) (v.y - camera.y), (float) (v.z - camera.z), argb);
+            }
         }
 
         private static Vec3 around(Vec3 c, double r, int i, double y) {
